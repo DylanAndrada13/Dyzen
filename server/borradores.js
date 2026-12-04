@@ -134,9 +134,13 @@ async function ask(prompt) {
 
 /* ── The brief ─────────────────────────────────────────────────────── */
 
-// Written one at a time, every message would open the same way; each gets its own start.
-const SALUDOS = ['Hola, ¿cómo va?', 'Buenas!', 'Hola, ¿qué tal?', 'Hola!', 'Buen día!', 'Holaa, ¿cómo andan?', 'Buenas, ¿cómo va?'];
-const ARRANQUES = ['nombrá primero lo que venden', 'arrancá por algo de la bio que te llamó la atención', 'arrancá contando quién sos en media oración', 'arrancá con una pregunta corta sobre cómo reciben los pedidos', 'arrancá por la zona o el local'];
+// The message the user wrote as the model: every draft follows it, adapted to the business.
+const MODELO = `Holaa, ¿cómo andan?
+Estuve viendo su perfil y quiero presentarles una propuesta que podría interesarles.
+Consiste en armarles un sistema para que sus clientes saquen turno online y ustedes tengan menos consultas por WhatsApp, automatizando y agilizando todo lo que hoy hacen a mano. ¿Quieren que les muestre un ejemplo de cómo podría quedar?`;
+
+// Small changes so a batch of messages doesn't read copy-pasted.
+const SALUDOS = ['Holaa, ¿cómo andan?', 'Hola, ¿cómo andan?', 'Holaa, ¿cómo va?', 'Buenas, ¿cómo andan?', 'Hola, ¿qué tal?'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 function describe(l) {
@@ -153,33 +157,34 @@ function describe(l) {
     tiene_whatsapp: Boolean(l.whatsapp),
     dudoso_si_es_de_argentina: countryOf(l) !== 'ar',
     saludo: pick(SALUDOS),
-    como_arrancar: pick(ARRANQUES),
   };
 }
 
 function brief(leads, firma) {
-  return `Sos ${firma ? `${firma}, ` : ''}un desarrollador web freelance argentino. Le escribís por primera vez, por mensaje directo o WhatsApp, a negocios chicos de Argentina que no tienen página web. Querés venderles un servicio.
+  return `Sos ${firma ? `${firma}, ` : ''}un desarrollador freelance argentino. Le escribís por primera vez, por mensaje directo o WhatsApp, a negocios chicos de Argentina que no tienen página web, para ofrecerles un servicio.
+
+Todos los mensajes se basan en este mensaje modelo, que escribió él:
+---
+${MODELO}
+---
 
 Para cada negocio de la lista:
-1. Elegí el servicio que más le sirve según lo que hace y lo que dice su bio. Opciones: página web simple con WhatsApp, catálogo online con precios y botón de pedido, tienda online con pagos por Mercado Pago, sistema de turnos online, menú digital con QR, landing para mostrar trabajos o portfolio. Elegí uno solo.
-2. Escribí el primer mensaje.
-
-Cómo tiene que sonar el mensaje (importante):
-- Como lo escribe una persona de verdad desde el celular. Español rioplatense con voseo ("tenés", "querés", "mirá").
-- Corto: entre 2 y 4 oraciones, menos de 70 palabras.
-- Arrancá con un saludo simple y nombrá algo concreto de su negocio que saques de la bio o del nombre, así se nota que miraste su perfil.
-- Empezá con el "saludo" que trae cada negocio y seguí según "como_arrancar". No uses "Vi que" para arrancar.
-- Tratá al negocio de vos si parece una persona sola y de ustedes si parece un local o una marca.
-- Contá en una oración qué le harías y para qué le sirve a ellos (más pedidos, menos preguntas repetidas por WhatsApp, que los encuentren en Google), sin tecnicismos.
-- Cerrá con una pregunta fácil de responder, por ejemplo si quieren que les muestre un ejemplo hecho para ellos.
-- Nada de frases de vendedor ni de IA: no uses "espero que estés bien", "me encantaría", "potenciar", "llevar tu negocio al siguiente nivel", "presencia digital", "soluciones", "sin duda", "¡Increíble!". No uses guiones largos (—), ni listas, ni comillas, ni hashtags. Como mucho un emoji, o ninguno.
+1. Elegí el servicio que más le sirve según lo que hace y lo que dice su bio. Si trabajan con turnos o reservas (peluquerías, barberías, uñas, estética, consultorios, entrenadores, tatuadores, canchas, clases), es el sistema de turnos online del modelo. Si venden productos, es un catálogo online con pedidos por WhatsApp o una tienda online con Mercado Pago. Si es gastronomía, un menú digital con pedidos. Elegí uno solo.
+2. Escribí el mensaje siguiendo el modelo, en este orden y con las mismas ideas:
+   a. El saludo: usá el "saludo" que trae cada negocio.
+   b. Que estuviste viendo su perfil y querés presentarles una propuesta que podría interesarles.
+   c. En qué consiste: en una oración, qué les armarías y qué les ahorra (menos consultas por WhatsApp, menos cosas a mano, más pedidos o turnos), adaptado a su rubro. Si es el sistema de turnos, usá casi las mismas palabras del modelo.
+   d. Cerrá preguntando si quieren que les muestres un ejemplo de cómo podría quedar.
+   Podés cambiar alguna palabra para que no todos queden idénticos, pero mantené el tono, el largo y la estructura del modelo. Respetá los saltos de línea del modelo.
+- Hablales de ustedes, como el modelo. Si claramente es una persona sola, de vos ("¿cómo andás?", "tu perfil", "te muestre").
+- Español rioplatense, como escribe una persona desde el celular. Nada de frases de vendedor ni de IA ("espero que estés bien", "me encantaría", "potenciar", "presencia digital", "soluciones", "siguiente nivel"). Sin guiones largos (—), sin listas, sin comillas, sin hashtags, sin emojis.
 - No inventes datos que no estén en la bio. No pongas precios.
 - ${firma ? `Firmá al final solo con el nombre: ${firma}.` : 'No firmes.'}
 
 Además, para los que tengan "dudoso_si_es_de_argentina": true, decidí con la bio y el nombre si el negocio es de Argentina. Si claramente es de otro país (por ejemplo dice Perú, Uruguay, México, España, Colombia, o escribe con "tú" y palabras de otro país), poné "argentina": "no". Si es de Argentina, "si". Si no se puede saber, "no se".
 
-Respondé SOLO con un JSON válido, sin texto antes ni después, con esta forma:
-[{"id": 123, "servicio": "Catálogo online con pedidos por WhatsApp", "argentina": "si", "mensaje": "..."}]
+Respondé SOLO con un JSON válido, sin texto antes ni después, con esta forma (los saltos de línea del mensaje van como \\n):
+[{"id": 123, "servicio": "Sistema de turnos online", "argentina": "si", "mensaje": "..."}]
 
 Negocios:
 ${JSON.stringify(leads.map(describe), null, 1)}`;

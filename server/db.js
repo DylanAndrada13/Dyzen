@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 if (db.prepare('SELECT COUNT(*) AS n FROM templates').get().n === 0) {
   const ins = db.prepare('INSERT INTO templates (name, channel, body, is_default) VALUES (?, ?, ?, ?)');
   ins.run('Primer contacto', 'todos',
-    'Hola, ¿qué tal? Vi {nombre} y me gustó mucho lo que hacen. Noté que todavía no tienen página web: armo sitios simples y rápidos para {rubro} donde la gente ve sus trabajos y les escribe directo por WhatsApp. ¿Les interesa que les muestre un ejemplo hecho para ustedes? Sin compromiso. Saludos, {mi_nombre}.', 1);
+    'Holaa, ¿cómo andan?\nEstuve viendo su perfil y quiero presentarles una propuesta que podría interesarles.\nConsiste en armarles un sistema para que sus clientes saquen turno online y ustedes tengan menos consultas por WhatsApp, automatizando y agilizando todo lo que hoy hacen a mano. ¿Quieren que les muestre un ejemplo de cómo podría quedar?', 1);
   ins.run('Seguimiento', 'todos',
     'Hola de nuevo, ¿pudieron ver mi mensaje? Si quieren les paso un ejemplo de cómo quedaría la web de {nombre}, así lo ven antes de decidir nada. {mi_nombre}', 0);
 }
