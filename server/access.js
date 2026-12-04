@@ -1,7 +1,7 @@
 // Who may use Dyzen. The PC itself always can. Another device on the Wi-Fi
 // (the iPhone) needs the pairing key, which the PC shows as a QR code. The key
 // arrives once as ?k=… and then lives in a cookie.
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { db } from './db.js';
 
@@ -48,7 +48,7 @@ function cookie(req, name) {
   return null;
 }
 
-const OPEN_PATHS = new Set(['/manifest.webmanifest', '/sw.js', '/offline.html', '/brand/apple-touch-icon.png', '/brand/icon-192.png', '/brand/icon-512.png',
+const OPEN_PATHS = new Set(['/api/vincular', '/manifest.webmanifest', '/sw.js', '/offline.html', '/brand/apple-touch-icon.png', '/brand/icon-192.png', '/brand/icon-512.png',
   '/brand/icon-maskable-192.png', '/brand/icon-maskable-512.png', '/brand/favicon-32.png', '/brand/logo-d.svg']);
 
 export function guard(req, res, next) {
@@ -83,3 +83,39 @@ export function lanAddress() {
 
 export const pairingKey = () => KEY;
 export const hasKey = (req) => same(req.query?.k) || same(cookie(req, COOKIE)) || same(req.headers['x-dyzen-key']);
+
+/* ── Pairing by code ───────────────────────────────────────────────
+ * The iPhone's Home Screen app keeps its own storage, apart from Safari, so the
+ * key a QR left in Safari never reaches it. Instead the PC shows a 6-digit code
+ * (10 minutes, one use) and the app trades it for the key. Five wrong tries
+ * burn the code, and at most 20 tries a minute are accepted from anywhere. */
+
+let code = null; // { value, exp, tries }
+let window0 = 0;
+let inWindow = 0;
+
+export function newPairCode() {
+  code = { value: String(randomInt(0, 1000000)).padStart(6, '0'), exp: Date.now() + 10 * 60 * 1000, tries: 0 };
+  return { codigo: code.value, vence: code.exp };
+}
+
+export function currentPairCode() {
+  if (!code || Date.now() > code.exp) return newPairCode();
+  return { codigo: code.value, vence: code.exp };
+}
+
+/** The key for a right code, else null. */
+export function redeemPairCode(value) {
+  const now = Date.now();
+  if (now - window0 > 60000) { window0 = now; inWindow = 0; }
+  if (++inWindow > 20) return { error: 'Demasiados intentos. Esperá un minuto.' };
+  if (!code || now > code.exp) return { error: 'El código venció. Mirá el nuevo en la compu.' };
+  const given = String(value || '').replace(/\D/g, '');
+  const ok = given.length === 6 && timingSafeEqual(Buffer.from(given), Buffer.from(code.value));
+  if (!ok) {
+    if (++code.tries >= 5) code = null;
+    return { error: code ? 'Ese código no es. Fijate el que muestra la compu.' : 'Demasiados intentos con ese código. Mirá el nuevo en la compu.' };
+  }
+  code = null;
+  return { key: KEY };
+}

@@ -68,6 +68,8 @@ function EnLaCompu({ s, reload, notify }: { s: Sistema; reload: () => void; noti
         </div>
       </section>
 
+      <CodigoVincular />
+
       <section className="steps">
         <h2>Desde cualquier lado</h2>
         {!ts.installed ? (
@@ -229,6 +231,29 @@ function Vercel({ s, reload, notify }: { s: Sistema; reload: () => void; notify:
         <span>Dirección de Vercel</span>
         <input value={web} onChange={(e) => setWeb(e.target.value)} onBlur={saveWeb} placeholder="dyzen.vercel.app" inputMode="url" autoCapitalize="none" autoCorrect="off" />
       </label>
+    </section>
+  );
+}
+
+/** The 6-digit code the Home Screen app asks for (its storage is apart from Safari's). */
+function CodigoVincular() {
+  const [c, setC] = useState<{ codigo: string; vence: number } | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const load = useCallback((nuevo = false) => api<{ codigo: string; vence: number }>(`/sistema/codigo${nuevo ? '?nuevo=1' : ''}`).then(setC).catch(() => setC(null)), []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  useEffect(() => { if (c && now > c.vence) load(); }, [c, now, load]);
+  if (!c) return null;
+  const left = Math.max(0, Math.round((c.vence - now) / 1000));
+  return (
+    <section className="steps">
+      <h2>Código para la app del celu</h2>
+      <p className="hint">Después de agregar Dyzen a la pantalla de inicio, abrilo desde el ícono y escribí este código:</p>
+      <p className="pair-code" aria-live="polite">{c.codigo.slice(0, 3)} {c.codigo.slice(3)}</p>
+      <p className="hint" style={{ marginTop: 0 }}>Sirve una vez y vence en {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. <button className="btn ghost sm" onClick={() => load(true)}>Otro código</button></p>
     </section>
   );
 }

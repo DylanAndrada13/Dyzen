@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { db } from './db.js';
-import { isLocal, lanAddress, pairingKey } from './access.js';
+import { isLocal, lanAddress, pairingKey, currentPairCode, newPairCode } from './access.js';
 
 const run = promisify(execFile);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -193,6 +193,9 @@ sistema.put('/web', pcOnly, (req, res) => {
   save('web_url', url.origin);
   res.json({ web: url.origin });
 });
+
+/** The code to type in the Home Screen app (PC only). */
+sistema.get('/codigo', pcOnly, (req, res) => res.json(req.query.nuevo ? newPairCode() : currentPairCode()));
 
 /** A link clicked in Dyzen on this PC: open it in Zen. */
 sistema.post('/abrir', pcOnly, (req, res) => {

@@ -57,6 +57,16 @@ export const pairKey = () => localStorage.getItem(KEY_STORE);
 export function rememberKey() {
   const k = new URLSearchParams(location.search).get('k');
   if (k) localStorage.setItem(KEY_STORE, k);
+  pointManifest();
+}
+
+/** Save the key traded for a pairing code. */
+export function saveKey(key: string) {
+  localStorage.setItem(KEY_STORE, key);
+  pointManifest();
+}
+
+function pointManifest() {
   const key = pairKey();
   // The Home Screen app has its own storage on iOS: its start URL must carry the key.
   if (key) document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/manifest.webmanifest?k=${encodeURIComponent(key)}`);

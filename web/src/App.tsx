@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, Search, Users, MessageSquareText } from 'lucide-react';
-import { api, setPc, setLocal, type Meta } from './api';
+import { api, ApiError, setPc, setLocal, type Meta } from './api';
+import Vincular from './views/Vincular';
 import Inicio from './views/Inicio';
 import Logo from './views/Logo';
 import Buscar from './views/Buscar';
@@ -39,6 +40,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => routeFromHash() || 'inicio');
   const [opened, setOpened] = useState(0); // remounts Código when a notification opens another conversation
   const [meta, setMeta] = useState<Meta | null>(null);
+  const [link, setLink] = useState<'ok' | 'vincular' | 'sin-pc' | null>(null);
   const [due, setDue] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -51,7 +53,9 @@ export default function App() {
 
   const go = useCallback((r: Route) => transition(() => { setRoute(r); window.scrollTo(0, 0); }), []);
 
-  const loadMeta = useCallback(() => api<Meta>('/meta').then((m) => { setPc(m.pc); setLocal(m.local); setMeta(m); }).catch(() => setMeta(null)), []);
+  const loadMeta = useCallback(() => api<Meta>('/meta')
+    .then((m) => { setPc(m.pc); setLocal(m.local); setMeta(m); setLink('ok'); })
+    .catch((e) => { setMeta(null); setLink(e instanceof ApiError && e.status === 401 ? 'vincular' : 'sin-pc'); }), []);
   useEffect(() => { loadMeta(); }, [loadMeta]);
   useEffect(() => { api<{ due: number }>('/leads?status=contactado').then((d) => setDue(d.due)).catch(() => {}); }, []);
   useEffect(() => { if (location.hash.slice(1) !== route) history.replaceState(null, '', `#${route}`); }, [route]);
@@ -63,6 +67,7 @@ export default function App() {
     return () => { removeEventListener('hashchange', onHash); navigator.serviceWorker?.removeEventListener('message', onSw); };
   }, []);
 
+  if (link === 'vincular') return <Vincular onDone={() => { loadMeta(); notify('Celular vinculado'); }} />;
   if (route === 'inicio') return <Inicio onOpen={(s) => go(s === 'clientes' ? 'buscar' : s)} />;
   const soloView = route === 'fotos' ? <Fotos notify={notify} /> : route === 'codigo' ? <Codigo key={opened} notify={notify} /> : route === 'conexion' ? <Conexion notify={notify} /> : null;
 
@@ -94,7 +99,7 @@ export default function App() {
 
       <main className="page">
         {!meta ? (
-          <div className="empty"><h2>Sin conexión con Dyzen</h2><p>Abrí Dyzen en la compu con npm run dev y recargá.</p></div>
+          <div className="empty"><h2>No llego a tu compu</h2><p>Fijate que la compu esté prendida y con Dyzen abierto. Después recargá.</p></div>
         ) : route === 'buscar' ? (
           <Buscar meta={meta} notify={notify} onOpenProspectos={() => go('prospectos')} />
         ) : route === 'prospectos' ? (

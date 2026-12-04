@@ -8,7 +8,7 @@ import { searchSocial, searchGooglePlaces, searchOsm, manualSearchLinks } from '
 import { startJob, getJob, stopJob } from './finder.js';
 import { sessions, openLoginWindow, closeLoginWindow, importFromZen } from './browser.js';
 import { instagramHandle, tiktokHandle, facebookPage, normalizeArPhone, websiteKind } from './contact.js';
-import { guard, lanAddress, hasKey, isLocal, pairingKey } from './access.js';
+import { guard, lanAddress, hasKey, isLocal, pairingKey, redeemPairCode } from './access.js';
 import { fotos } from './fotos.js';
 import { codigo } from './codigo.js';
 import { sistema } from './sistema.js';
@@ -71,6 +71,13 @@ const EDITABLE = ['name', 'rubro', 'city', 'address', 'phone', 'instagram', 'fac
 
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((err) => {
   res.status(err.code === 'NO_KEY' ? 412 : 500).json({ error: err.message, code: err.code });
+});
+
+/** The Home Screen app trades the code the PC shows for the pairing key. */
+app.post('/api/vincular', (req, res) => {
+  const r = redeemPairCode(req.body?.codigo);
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ key: r.key });
 });
 
 app.get('/api/meta', (req, res) => {
