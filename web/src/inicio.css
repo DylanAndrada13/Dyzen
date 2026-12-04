@@ -1,0 +1,218 @@
+/* ==========================================================================
+   Inicio: video del ojo + la D que se arma + DYZEN + tres botones.
+   Timeline (una sola vez por sesión, se salta con un toque):
+     0ms     video    fade 0→.62 + scale 1.08→1        1600ms  lead del fondo
+     280ms   dl-1     trazo contorno                    1000ms  lead del logo
+     430ms   dl-2     trazo del palo        (overlap)    820ms
+     620ms   dl-3     trazo interior        (overlap)    700ms
+     1220ms  facet    se llena la cara roja              360ms
+     1440ms  flash    destello del logo                  620ms  acento, cae con la cara
+     1480ms  letras   D Y Z E N, gaps 90/80/70/60ms      620ms  blur + clip + rise
+     2120ms  botones  principal, fila +70ms, nota +130ms 520ms
+   Quieto: el texto de la nota y las bordes no se animan; salida = sin animación.
+   ========================================================================== */
+
+.inicio {
+  --red: #ff1f42;
+  --red-solid: #d4142f;
+  --ink: #050303;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-draw: cubic-bezier(0.65, 0, 0.35, 1);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--ink);
+  color: #f2eeee;
+  isolation: isolate;
+}
+
+.inicio-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 52%;
+  opacity: 0.62;
+  transform: scale(1);
+  animation: video-in 1600ms var(--ease-out) both;
+  z-index: -2;
+}
+
+/* Darkens top and bottom so the brand and buttons read over the eye. */
+.inicio-veil {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(5, 3, 3, 0.88) 0%, rgba(5, 3, 3, 0.2) 34%, rgba(5, 3, 3, 0.15) 52%, rgba(5, 3, 3, 0.9) 82%, var(--ink) 100%);
+}
+
+.inicio-stage {
+  position: relative;
+  height: 100dvh;
+  max-width: 460px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding:
+    calc(56px + env(safe-area-inset-top, 0px)) 24px
+    calc(28px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ------------------------------------------------------------------ brand */
+.brand {
+  margin: 0;
+  align-self: start;
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  font-weight: 400;
+}
+
+.brand-logo {
+  width: clamp(64px, 19vw, 88px);
+  height: auto;
+  overflow: visible;
+  animation: logo-flash 620ms ease-out 1440ms both;
+}
+.brand-logo .dl {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw var(--dur) var(--ease-draw) var(--delay) forwards;
+}
+.brand-logo .dl-1 { --delay: 280ms; --dur: 1000ms; }
+.brand-logo .dl-2 { --delay: 430ms; --dur: 820ms; }
+.brand-logo .dl-3 { --delay: 620ms; --dur: 700ms; }
+.brand-logo .dl-facet {
+  clip-path: inset(100% 0 0 0);
+  animation: facet 360ms var(--ease-out) 1220ms forwards;
+}
+
+.brand-word {
+  display: flex;
+  gap: 0.06em;
+  font-family: 'Tektur', 'Segoe UI', sans-serif;
+  font-weight: 700;
+  font-size: clamp(54px, 17vw, 86px);
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  font-stretch: 100%;
+}
+.brand-letter {
+  display: inline-block;
+  animation: letter 620ms var(--ease-out) both;
+  /* gaps shrink as the word builds: 0, 90, 170, 240, 300 */
+  animation-delay: calc(1480ms + (var(--i) * 90ms) - (var(--i) * (var(--i) - 1) * 5ms));
+}
+
+/* ------------------------------------------------------------------ actions */
+.inicio-actions {
+  display: grid;
+  gap: 10px;
+}
+.act {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  border-radius: 14px;
+  border: 1px solid rgba(242, 238, 238, 0.14);
+  background: rgba(16, 10, 10, 0.72);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  color: #f2eeee;
+  font: 650 16px/1 'Manrope Variable', system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+  animation: rise 520ms var(--ease-out) 2190ms both;
+}
+.act:active { transform: scale(0.97); }
+.act:disabled { color: rgba(242, 238, 238, 0.42); cursor: default; }
+.act:disabled:active { transform: none; }
+.act-main {
+  min-height: 60px;
+  background: var(--red-solid);
+  border-color: var(--red-solid);
+  color: #fff;
+  font-size: 17px;
+  animation-delay: 2120ms;
+}
+.act-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.act-note {
+  margin: 4px 0 0;
+  text-align: center;
+  font: 500 13px/1.4 'Manrope Variable', system-ui, sans-serif;
+  color: rgba(242, 238, 238, 0.55);
+  animation: rise 520ms var(--ease-out) 2250ms both;
+}
+@media (hover: hover) and (pointer: fine) {
+  .act:not(:disabled):hover { border-color: rgba(242, 238, 238, 0.32); background-color: rgba(30, 20, 20, 0.8); }
+  .act-main:hover { background-color: #e81a37 !important; border-color: #e81a37 !important; }
+}
+.act:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+
+/* ------------------------------------------------------------------ still state */
+.inicio.is-still .inicio-video,
+.inicio.is-still .brand-logo,
+.inicio.is-still .brand-logo .dl,
+.inicio.is-still .brand-logo .dl-facet,
+.inicio.is-still .brand-letter,
+.inicio.is-still .act,
+.inicio.is-still .act-note {
+  animation-duration: 1ms;
+  animation-delay: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inicio *, .inicio-video { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+}
+
+@media (min-width: 900px) {
+  .inicio-stage { grid-template-rows: 1fr auto 1fr; padding-top: 0; padding-bottom: 0; }
+  .brand { align-self: end; margin-bottom: 56px; }
+  .inicio-actions { width: 380px; justify-self: center; }
+}
+
+/* ------------------------------------------------------------------ keyframes */
+@keyframes video-in {
+  from { opacity: 0; transform: scale(1.08); }
+}
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes facet {
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes logo-flash {
+  0% { filter: brightness(1); }
+  30% { filter: brightness(1.9) drop-shadow(0 6px 18px rgba(255, 31, 66, 0.55)); }
+  100% { filter: brightness(1) drop-shadow(0 4px 12px rgba(255, 31, 66, 0.25)); }
+}
+@keyframes letter {
+  from { opacity: 0; transform: translateY(32%); filter: blur(8px); clip-path: inset(0 0 100% 0); }
+  to { opacity: 1; transform: none; filter: blur(0); clip-path: inset(0 0 -10% 0); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+/* Connection settings: small, out of the way, appears with the buttons */
+.inicio-conexion {
+  position: fixed; z-index: 3; top: calc(env(safe-area-inset-top, 0px) + 14px); right: calc(env(safe-area-inset-right, 0px) + 14px);
+  width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
+  background: rgba(10, 6, 6, 0.42); border: 1px solid rgba(242, 238, 238, 0.14); color: rgba(242, 238, 238, 0.78);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  opacity: 0; animation: conexion-in 600ms cubic-bezier(0.23, 1, 0.32, 1) 2300ms forwards;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), color 160ms;
+}
+.inicio.is-still .inicio-conexion { animation: none; opacity: 1; }
+.inicio-conexion:active { transform: scale(0.92); }
+.inicio-conexion:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .inicio-conexion:hover { color: #fff; } }
+@keyframes conexion-in { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .inicio-conexion { animation: none; opacity: 1; } }

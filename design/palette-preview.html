@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Dyzen — Paleta Higanbana</title>
+<link rel="stylesheet" href="palette.css">
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:var(--gradient-night);color:var(--text);padding:32px;min-height:100vh}
+h1{margin:0 0 4px}p{color:var(--text-muted);margin:0 0 24px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:var(--text-subtle);margin:28px 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+.sw{width:130px;border-radius:12px;overflow:hidden;background:var(--surface-1);border:1px solid var(--border)}
+.sw div{height:70px}.sw span{display:block;padding:8px 10px;font-size:12px}.sw b{display:block;font-size:12px}
+.grad{height:60px;border-radius:12px;flex:1;min-width:220px}
+.demo{display:flex;gap:12px;align-items:center;background:var(--surface-1);border:1px solid var(--border);border-radius:16px;padding:20px;flex-wrap:wrap}
+.btn{border:0;border-radius:10px;padding:10px 18px;font-weight:600;cursor:pointer}
+.p{background:var(--primary);color:#fff;box-shadow:var(--glow-primary)}.p:hover{background:var(--primary-hover)}
+.g{background:transparent;color:var(--moon);border:1px solid var(--mist-200);box-shadow:var(--glow-moon)}
+.tag{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:600}
+</style></head><body>
+<h1>Higanbana</h1><p>Paleta de referencia para Dyzen, extraída de la ilustración.</p>
+<div id="groups"></div>
+<h2>Degradados</h2>
+<div class="row"><div class="grad" style="background:var(--gradient-hero)"></div><div class="grad" style="background:var(--gradient-moon)"></div><div class="grad" style="background:var(--gradient-night);border:1px solid var(--border)"></div></div>
+<h2>Ejemplo de UI</h2>
+<div class="demo"><button class="btn p">Acción principal</button><button class="btn g">Secundario</button>
+<span class="tag" style="background:#6FAF8E22;color:var(--success)">OK</span><span class="tag" style="background:#E0A64A22;color:var(--warning)">Aviso</span><span class="tag" style="background:#FF5A4722;color:var(--danger)">Error</span>
+<span style="color:var(--text-muted)">Texto secundario · <a style="color:var(--ember)" href="#">enlace</a></span></div>
+<script>
+const G={"Fondos":["bg-void","bg-base","surface-1","surface-2","border","border-strong"],"Marca":["primary","primary-hover","primary-press","primary-deep","blood","ember"],"Niebla y luna":["mist-700","mist-500","mist-400","mist-200","moon","moon-bright"],"Texto":["text","text-muted","text-subtle"],"Semánticos":["success","warning","danger","info"]};
+const cs=getComputedStyle(document.documentElement);let h="";
+for(const[g,ks]of Object.entries(G)){h+=`<h2>${g}</h2><div class="row">`;for(const k of ks){const v=cs.getPropertyValue("--"+k).trim();h+=`<div class="sw"><div style="background:${v}"></div><span><b>--${k}</b>${v}</span></div>`}h+="</div>"}
+document.getElementById("groups").innerHTML=h;
+</script></body></html>

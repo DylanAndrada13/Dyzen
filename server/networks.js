@@ -1,0 +1,188 @@
+// Searches inside Instagram, TikTok and Facebook themselves, through the
+// background browser and the session the user started. Slow on purpose: a
+// person-like pace keeps the account out of trouble.
+import { newPage } from './browser.js';
+import { websiteKind, phoneFromText, mentionsWhatsapp, normalizeArPhone, facebookPage } from './contact.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pause = (min, max) => sleep(min + Math.random() * (max - min));
+
+let pages = {};
+async function pageFor(network, home) {
+  if (pages[network] && !pages[network].isClosed()) return pages[network];
+  const p = await newPage();
+  await p.goto(home, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+  pages[network] = p;
+  return p;
+}
+export function resetPages() { pages = {}; }
+
+function siteVerdict(urls) {
+  const kinds = urls.filter(Boolean).map((u) => ({ u, k: websiteKind(u) }));
+  const real = kinds.find((x) => x.k === 'real');
+  if (real) return { website: real.u, website_kind: 'real' };
+  if (kinds.length) return { website: kinds[0].u, website_kind: 'social' };
+  return { website: null, website_kind: 'none' };
+}
+
+// A web address written in a search card ("www.parfumia.com.ar"), if any.
+function siteFromText(text) {
+  const urls = (text.match(/\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|ar|store|shop|online|tienda)(?:\.ar)?\b[^\s·]*/gi) || []);
+  if (!urls.length) return { website: null, website_kind: 'unknown' };
+  const v = siteVerdict(urls);
+  return v.website_kind === 'real' ? v : { website: v.website, website_kind: 'unknown' };
+}
+
+function phoneFields(...candidates) {
+  for (const c of candidates) {
+    if (!c) continue;
+    const n = normalizeArPhone(c) ? { raw: c, ...normalizeArPhone(c) } : phoneFromText(c);
+    if (n) return { phone: n.raw, whatsapp: n.wa, phone_kind: n.kind };
+  }
+  return {};
+}
+
+// ---------------------------------------------------------------- Instagram
+// Instagram's web app reads search results and profiles through GraphQL queries
+// that only its own page can sign, so Dyzen opens the real pages and keeps the
+// responses they load (PolarisKeywordSearchExplorePageRelayQuery and
+// PolarisProfilePageContentQuery).
+
+function waitForGraphql(page, name, timeout = 20000) {
+  return page.waitForResponse((r) => /instagram\.com\/(api\/graphql|graphql\/query)/.test(r.url())
+    && r.request().headers()['x-fb-friendly-name'] === name, { timeout })
+    .then((r) => r.json()).catch(() => null);
+}
+
+export async function instagram({ keyword, lugar, limit = 25, shouldStop, onProgress }) {
+  const page = await pageFor('instagram', 'https://www.instagram.com/');
+  const query = [keyword, lugar].filter(Boolean).join(' ');
+  const searched = waitForGraphql(page, 'PolarisKeywordSearchExplorePageRelayQuery');
+  await page.goto(`https://www.instagram.com/explore/search/keyword/?q=${encodeURIComponent(query)}`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+  if (/\/accounts\/login/.test(page.url())) throw Object.assign(new Error('La sesión de Instagram se cerró. Volvé a conectarla.'), { code: 'SESSION' });
+  const data = await searched;
+  const viewer = data?.data?.xdt_viewer?.user?.id;
+  const users = new Map();
+  (function walk(o) {
+    if (!o || typeof o !== 'object') return;
+    if (typeof o.username === 'string' && !o.is_private && String(o.pk || o.id) !== String(viewer)) users.set(o.username, true);
+    for (const v of Object.values(o)) walk(v);
+  })(data?.data?.xdt_fbsearch__top_serp_graphql);
+
+  const out = [];
+  for (const username of [...users.keys()].slice(0, limit)) {
+    if (shouldStop()) break;
+    onProgress?.(`Instagram · @${username}`);
+    const loaded = waitForGraphql(page, 'PolarisProfilePageContentQuery');
+    await page.goto(`https://www.instagram.com/${username}/`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+    const u = (await loaded)?.data?.user;
+    if (u?.username) {
+      const links = [u.external_url, ...(u.bio_links || []).map((b) => b.url)];
+      const bio = u.biography || '';
+      out.push({
+        source: 'instagram',
+        source_id: `instagram:${u.username.toLowerCase()}`,
+        name: u.full_name || `@${u.username}`,
+        instagram: u.username.toLowerCase(),
+        profile_url: `https://www.instagram.com/${u.username}/`,
+        snippet: [u.category, bio].filter(Boolean).join(' · ').slice(0, 500),
+        followers: u.follower_count ?? null,
+        mentions_whatsapp: mentionsWhatsapp(bio) || links.some((l) => /wa\.me|whatsapp\.com/i.test(l || '')),
+        ...siteVerdict(links),
+        ...phoneFields(bio, ...links.map((l) => (l || '').match(/wa\.me\/(\+?\d{8,})/)?.[1])),
+      });
+    }
+    await pause(2500, 4500);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- TikTok
+// The user-search page loads /api/search/user/full with signed parameters; Dyzen
+// keeps that response, then opens each profile (a real visit, which passes
+// TikTok's bot check where a plain fetch does not) for the bio link.
+
+export async function tiktok({ keyword, lugar, limit = 20, shouldStop, onProgress }) {
+  const page = await pageFor('tiktok', 'https://www.tiktok.com/');
+  const q = [keyword, lugar].filter(Boolean).join(' ');
+  const found = new Map();
+  const onResponse = async (r) => {
+    if (!/\/api\/search\/user\/full/.test(r.url())) return;
+    const j = await r.json().catch(() => null);
+    for (const it of j?.user_list || []) {
+      const u = it.user_info;
+      if (u?.unique_id && !found.has(u.unique_id)) found.set(u.unique_id, u);
+    }
+  };
+  page.on('response', onResponse);
+  try {
+    await page.goto(`https://www.tiktok.com/search/user?q=${encodeURIComponent(q)}`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+    for (let i = 0; i < 8 && !found.size; i++) await sleep(1000);
+    for (let i = 0; i < 3 && found.size < limit && !shouldStop(); i++) { await page.mouse.wheel(0, 2000); await pause(1500, 2500); }
+  } finally {
+    page.off('response', onResponse);
+  }
+
+  const out = [];
+  for (const [handle, s] of [...found].slice(0, limit)) {
+    if (shouldStop()) break;
+    onProgress?.(`TikTok · @${handle}`);
+    await page.goto(`https://www.tiktok.com/@${handle}`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+    const detail = await page.evaluate(() => {
+      const el = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');
+      try { return JSON.parse(el.textContent).__DEFAULT_SCOPE__?.['webapp.user-detail']?.userInfo || null; } catch { return null; }
+    }).catch(() => null);
+    const bio = detail?.user?.signature ?? s.signature ?? '';
+    out.push({
+      source: 'tiktok',
+      source_id: `tiktok:${handle.toLowerCase()}`,
+      name: detail?.user?.nickname || s.nickname || `@${handle}`,
+      tiktok: handle.toLowerCase(),
+      profile_url: `https://www.tiktok.com/@${handle}`,
+      snippet: bio.slice(0, 500),
+      followers: detail?.stats?.followerCount ?? s.follower_count ?? null,
+      mentions_whatsapp: mentionsWhatsapp(bio),
+      ...(detail ? siteVerdict([detail.user?.bioLink?.link]) : { website: null, website_kind: 'unknown' }),
+      ...phoneFields(bio),
+    });
+    await pause(2000, 3500);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- Facebook
+
+export async function facebook({ keyword, lugar, limit = 25, shouldStop, onProgress }) {
+  const page = await pageFor('facebook', 'https://www.facebook.com/');
+  const q = [keyword, lugar].filter(Boolean).join(' ');
+  onProgress?.(`Facebook · ${q}`);
+  await page.goto(`https://www.facebook.com/search/pages/?q=${encodeURIComponent(q)}`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+  await page.waitForSelector('[role="feed"], [role="main"] a[role="link"]', { timeout: 15000 }).catch(() => {});
+  for (let i = 0; i < 4 && !shouldStop(); i++) { await page.mouse.wheel(0, 1800); await pause(1100, 1900); }
+  const cards = await page.$$eval('[role="main"] a[href*="facebook.com/"]', (as) => as.map((a) => {
+    let card = a;
+    for (let i = 0; i < 8 && card.parentElement; i++) { card = card.parentElement; if ((card.innerText || '').split('\n').length > 3) break; }
+    return { href: a.href, name: (a.innerText || '').trim(), text: (card.innerText || '').slice(0, 400) };
+  })).catch(() => []);
+  const out = [];
+  const seen = new Set();
+  for (const c of cards) {
+    const pageId = facebookPage(c.href.split('?')[0]);
+    if (!pageId || !c.name || c.name.length < 2 || seen.has(pageId) || /^(search|hashtag|profile\.php$)/i.test(pageId)) continue;
+    seen.add(pageId);
+    const text = c.text.replace(c.name, '').replace(/\s*\n\s*/g, ' · ').trim();
+    out.push({
+      source: 'facebook',
+      source_id: `facebook:${pageId.toLowerCase()}`,
+      name: c.name,
+      facebook: pageId,
+      profile_url: `https://www.facebook.com/${pageId}`,
+      snippet: text.slice(0, 400),
+      mentions_whatsapp: mentionsWhatsapp(text),
+      ...siteFromText(text),
+      ...phoneFields(text),
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}

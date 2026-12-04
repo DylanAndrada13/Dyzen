@@ -1,0 +1,271 @@
+import express from 'express';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { db, getSettings } from './db.js';
+import { RUBROS, PROVINCIAS, CIUDADES, rubroById } from './rubros.js';
+import { searchSocial, searchGooglePlaces, searchOsm, manualSearchLinks } from './sources.js';
+import { startJob, getJob, stopJob } from './finder.js';
+import { sessions, openLoginWindow, closeLoginWindow, importFromZen } from './browser.js';
+import { instagramHandle, tiktokHandle, facebookPage, normalizeArPhone, websiteKind } from './contact.js';
+import { guard, lanAddress, hasKey, isLocal, pairingKey } from './access.js';
+import { fotos } from './fotos.js';
+import { codigo } from './codigo.js';
+import { sistema } from './sistema.js';
+import { avisos } from './avisos.js';
+import { borradores, queueDrafts } from './borradores.js';
+
+const app = express();
+// The app hosted on Vercel sends big uploads (photos, videos) straight here,
+// skipping Vercel's 4.5 MB limit. Those requests carry the pairing key in a
+// header, never a cookie, so any origin may ask; guard() still checks the key.
+app.use((req, res, next) => {
+  if (!req.headers.origin || !req.path.startsWith('/api/')) return next();
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'content-type, x-dyzen-key');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Max-Age', '86400');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  next();
+});
+app.use(guard);
+app.use(express.json({ limit: '1mb' }));
+app.use('/api/fotos', fotos);
+app.use('/api/codigo', codigo);
+app.use('/api/sistema', sistema);
+app.use('/api/avisos', avisos);
+app.use('/api/borradores', borradores);
+
+// Installed on the iPhone Home Screen, the app has its own cookies: the start URL
+// carries the pairing key, but only for a device that already has it.
+app.get('/manifest.webmanifest', (req, res) => {
+  const paired = isLocal(req) || hasKey(req);
+  res.type('application/manifest+json').set('Cache-Control', 'no-store').send(JSON.stringify({
+    id: '/',
+    name: 'Dyzen', short_name: 'Dyzen',
+    description: 'Clientes, fotos y código desde el celular.',
+    lang: 'es-AR', dir: 'ltr',
+    display: 'standalone', orientation: 'portrait',
+    background_color: '#050303', theme_color: '#050303',
+    categories: ['business', 'productivity'],
+    ...(paired ? { start_url: `/?k=${pairingKey()}#inicio` } : { start_url: '/#inicio' }),
+    scope: '/',
+    icons: [
+      { src: '/brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/brand/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/brand/icon-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+      { src: '/brand/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+    shortcuts: [
+      { name: 'Buscar clientes', url: '/#buscar', icons: [{ src: '/brand/icon-192.png', sizes: '192x192' }] },
+      { name: 'Prospectos', url: '/#prospectos', icons: [{ src: '/brand/icon-192.png', sizes: '192x192' }] },
+      { name: 'Código', url: '/#codigo', icons: [{ src: '/brand/icon-192.png', sizes: '192x192' }] },
+    ],
+  }));
+});
+
+const STATUSES = ['nuevo', 'contactado', 'respondio', 'interesado', 'cerrado', 'descartado'];
+const LEAD_FIELDS = ['source', 'source_id', 'name', 'rubro', 'city', 'address', 'phone', 'whatsapp', 'phone_kind',
+  'instagram', 'facebook', 'tiktok', 'website', 'website_kind', 'profile_url', 'snippet', 'lat', 'lon'];
+const EDITABLE = ['name', 'rubro', 'city', 'address', 'phone', 'instagram', 'facebook', 'tiktok', 'website', 'status', 'notes', 'followup_at'];
+
+const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((err) => {
+  res.status(err.code === 'NO_KEY' ? 412 : 500).json({ error: err.message, code: err.code });
+});
+
+app.get('/api/meta', (req, res) => {
+  res.json({
+    rubros: RUBROS.map(({ id, label }) => ({ id, label })),
+    lugares: [...new Set([...CIUDADES, ...PROVINCIAS])],
+    statuses: STATUSES,
+    keys: { brave: Boolean(process.env.BRAVE_API_KEY), google: Boolean(process.env.GOOGLE_PLACES_KEY) },
+    settings: getSettings(),
+    pc: getSettings().pc_url || null,
+  });
+});
+
+app.post('/api/search', wrap(async (req, res) => {
+  const { rubro: rubroId, lugar, fuente, page, pageToken, soloSinWeb = true } = req.body || {};
+  const rubro = rubroById(rubroId);
+  if (!rubro || !lugar?.trim()) return res.status(400).json({ error: 'Elegí un rubro y un lugar.' });
+  const args = { rubro, lugar: lugar.trim(), page, pageToken };
+  let result;
+  if (['instagram', 'facebook', 'tiktok'].includes(fuente)) result = await searchSocial({ ...args, network: fuente });
+  else if (fuente === 'google') result = await searchGooglePlaces(args);
+  else if (fuente === 'osm') result = await searchOsm(args);
+  else return res.status(400).json({ error: 'Fuente desconocida.' });
+
+  const known = new Set(db.prepare('SELECT source_id FROM leads').all().map((r) => r.source_id));
+  const knownIg = new Set(db.prepare('SELECT instagram FROM leads WHERE instagram IS NOT NULL').all().map((r) => r.instagram));
+  let leads = result.leads.map((l) => ({ ...l, saved: known.has(l.source_id) || (l.instagram && knownIg.has(l.instagram)) }));
+  const total = leads.length;
+  if (soloSinWeb) leads = leads.filter((l) => l.website_kind !== 'real');
+  res.json({ ...result, leads, total, hiddenWithWeb: total - leads.length });
+}));
+
+// Background finder: keywords → Instagram / TikTok / Facebook profiles without a website.
+app.post('/api/jobs', (req, res) => {
+  const { keywords, lugar, redes } = req.body || {};
+  if (!Array.isArray(keywords) || !keywords.some((k) => String(k).trim())) return res.status(400).json({ error: 'Escribí al menos una palabra, por ejemplo perfumería.' });
+  if (!Array.isArray(redes) || !redes.length) return res.status(400).json({ error: 'Elegí al menos una red.' });
+  res.json({ job: startJob({ keywords, lugar, redes }) });
+});
+app.get('/api/cuentas', wrap(async (req, res) => res.json(await sessions())));
+app.post('/api/cuentas/conectar', wrap(async (req, res) => { await openLoginWindow(); res.json(await sessions()); }));
+app.post('/api/cuentas/zen', wrap(async (req, res) => { await importFromZen(); res.json(await sessions()); }));
+app.post('/api/cuentas/listo', wrap(async (req, res) => { await closeLoginWindow(); res.json(await sessions()); }));
+app.get('/api/jobs/current', (req, res) => res.json({ job: getJob() }));
+app.post('/api/jobs/stop', (req, res) => res.json({ job: stopJob() }));
+
+app.get('/api/search/links', (req, res) => {
+  const rubro = rubroById(req.query.rubro);
+  if (!rubro || !req.query.lugar) return res.status(400).json({ error: 'Elegí un rubro y un lugar.' });
+  res.json({ links: manualSearchLinks({ rubro, lugar: String(req.query.lugar) }) });
+});
+
+const insertLead = db.prepare(`INSERT OR IGNORE INTO leads (${LEAD_FIELDS.join(',')}) VALUES (${LEAD_FIELDS.map(() => '?').join(',')})`);
+
+app.post('/api/leads', (req, res) => {
+  const list = Array.isArray(req.body?.leads) ? req.body.leads : [];
+  let added = 0;
+  for (const l of list) {
+    if (!l?.name) continue;
+    const r = insertLead.run(...LEAD_FIELDS.map((f) => (l[f] === undefined ? null : l[f])));
+    added += Number(r.changes);
+  }
+  res.json({ added });
+});
+
+/** Save a lead from a pasted Instagram / Facebook / TikTok / wa.me link or phone. */
+app.post('/api/leads/from-link', (req, res) => {
+  const { link = '', name, rubro, city } = req.body || {};
+  const ig = instagramHandle(link.includes('instagram.com') ? link : null);
+  const tt = tiktokHandle(link);
+  const fb = link.includes('facebook.com') ? facebookPage(link) : null;
+  const waMatch = link.match(/wa\.me\/(\d+)|phone=(\d+)/);
+  const phone = waMatch ? (waMatch[1] || waMatch[2]) : (/^[\d\s()+-]{8,}$/.test(link.trim()) ? link.trim() : null);
+  const n = normalizeArPhone(phone);
+  const network = ig ? 'instagram' : tt ? 'tiktok' : fb ? 'facebook' : n ? 'whatsapp' : null;
+  if (!network) return res.status(400).json({ error: 'No reconozco ese link. Pegá un perfil de Instagram, Facebook o TikTok, un link de wa.me o un teléfono.' });
+  const handle = ig || tt || fb || n.wa;
+  const lead = {
+    source: 'manual', source_id: `${network}:${handle}`, name: name?.trim() || (ig || tt ? `@${handle}` : handle),
+    rubro: rubro || null, city: city || null, instagram: ig, tiktok: tt, facebook: fb,
+    profile_url: /^https?:/.test(link) ? link.trim() : null, website_kind: 'unknown',
+    phone: n ? phone : null, whatsapp: n?.wa || null, phone_kind: n?.kind || null,
+  };
+  const r = insertLead.run(...LEAD_FIELDS.map((f) => lead[f] ?? null));
+  if (!r.changes) return res.status(409).json({ error: 'Ese contacto ya está en tus prospectos.' });
+  queueDrafts([Number(r.lastInsertRowid)]);
+  res.json({ lead: db.prepare('SELECT * FROM leads WHERE id = ?').get(r.lastInsertRowid) });
+});
+
+app.get('/api/leads', (req, res) => {
+  const { status, q } = req.query;
+  const where = [];
+  const params = [];
+  if (status && STATUSES.includes(status)) { where.push('status = ?'); params.push(status); }
+  if (q) { where.push('(name LIKE ? OR city LIKE ? OR instagram LIKE ? OR notes LIKE ?)'); params.push(...Array(4).fill(`%${q}%`)); }
+  const leads = db.prepare(`SELECT * FROM leads ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    ORDER BY CASE WHEN followup_at IS NOT NULL AND followup_at <= date('now') THEN 0 ELSE 1 END, updated_at DESC LIMIT 500`).all(...params);
+  const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) AS n FROM leads GROUP BY status').all().map((r) => [r.status, r.n]));
+  const due = db.prepare("SELECT COUNT(*) AS n FROM leads WHERE followup_at IS NOT NULL AND followup_at <= date('now') AND status IN ('contactado','respondio','interesado')").get().n;
+  res.json({ leads, counts, due });
+});
+
+app.patch('/api/leads/:id', (req, res) => {
+  const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => EDITABLE.includes(k)));
+  if (patch.status && !STATUSES.includes(patch.status)) return res.status(400).json({ error: 'Estado inválido.' });
+  if ('phone' in patch) {
+    const n = normalizeArPhone(patch.phone);
+    patch.whatsapp = n?.wa || null;
+    patch.phone_kind = n?.kind || null;
+  }
+  if ('instagram' in patch) patch.instagram = instagramHandle(patch.instagram);
+  if ('website' in patch) patch.website_kind = websiteKind(patch.website);
+  const keys = Object.keys(patch);
+  if (keys.length) {
+    db.prepare(`UPDATE leads SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`)
+      .run(...keys.map((k) => patch[k] ?? null), req.params.id);
+  }
+  res.json({ lead: db.prepare('SELECT * FROM leads WHERE id = ?').get(req.params.id) });
+});
+
+/** Mark a lead as contacted through a channel and schedule a follow-up in 3 days. */
+app.post('/api/leads/:id/contacted', (req, res) => {
+  const via = String(req.body?.via || '');
+  db.prepare(`UPDATE leads SET status = CASE WHEN status = 'nuevo' THEN 'contactado' ELSE status END,
+    contacted_at = datetime('now'), contacted_via = ?, followup_at = date('now', '+3 days'), updated_at = datetime('now') WHERE id = ?`)
+    .run(via, req.params.id);
+  res.json({ lead: db.prepare('SELECT * FROM leads WHERE id = ?').get(req.params.id) });
+});
+
+app.delete('/api/leads/:id', (req, res) => {
+  db.prepare('DELETE FROM leads WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.get('/api/templates', (req, res) => {
+  res.json({ templates: db.prepare('SELECT * FROM templates ORDER BY is_default DESC, id').all() });
+});
+
+app.put('/api/templates/:id', (req, res) => {
+  const { name, body } = req.body || {};
+  if (!name?.trim() || !body?.trim()) return res.status(400).json({ error: 'El mensaje necesita nombre y texto.' });
+  db.prepare('UPDATE templates SET name = ?, body = ? WHERE id = ?').run(name.trim(), body.trim(), req.params.id);
+  res.json({ ok: true });
+});
+
+app.post('/api/templates', (req, res) => {
+  const { name, body } = req.body || {};
+  if (!name?.trim() || !body?.trim()) return res.status(400).json({ error: 'El mensaje necesita nombre y texto.' });
+  const r = db.prepare('INSERT INTO templates (name, body) VALUES (?, ?)').run(name.trim(), body.trim());
+  res.json({ id: Number(r.lastInsertRowid) });
+});
+
+app.post('/api/templates/:id/default', (req, res) => {
+  db.exec('UPDATE templates SET is_default = 0');
+  db.prepare('UPDATE templates SET is_default = 1 WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/templates/:id', (req, res) => {
+  db.prepare('DELETE FROM templates WHERE id = ? AND is_default = 0').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.put('/api/settings', (req, res) => {
+  const up = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  for (const [k, v] of Object.entries(req.body || {})) {
+    if (k === 'mi_nombre') up.run(k, String(v ?? ''));
+    if (k === 'ia_mensajes' && ['local', 'auto', 'chatgpt', 'claude'].includes(v)) up.run(k, v);
+    if (k === 'ia_modelo_local') up.run(k, String(v ?? ''));
+  }
+  res.json({ settings: getSettings() });
+});
+
+const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+if (existsSync(dist)) {
+  // Hashed build files never change; the page itself is always checked, so the
+  // installed app picks up a new version on its next open.
+  app.use(express.static(dist, {
+    setHeaders: (res, path) => res.setHeader('Cache-Control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'),
+  }));
+  app.get(/^(?!\/api).*/, (req, res) => res.set('Cache-Control', 'no-cache').sendFile(join(dist, 'index.html')));
+}
+
+// Listens on the home network too, so the iPhone can reach it; guard() only
+// lets in this PC and phones that scanned the pairing QR.
+const host = process.env.DYZEN_HOST || '0.0.0.0';
+const port = Number(process.env.DYZEN_PORT || 4317);
+const server = app.listen(port, host, () => {
+  const ip = lanAddress();
+  console.log(`Dyzen en http://127.0.0.1:${port}${ip && host === '0.0.0.0' ? `  ·  celular: http://${ip}:${port} (vinculalo desde Conexión)` : ''}`);
+});
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`Dyzen ya está abierto en el puerto ${port} (quizás arrancó solo con Windows). Abrí http://127.0.0.1:${port}`);
+    process.exit(1);
+  }
+  throw e;
+});
