@@ -73,10 +73,11 @@ function pointManifest() {
   if (key) document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/manifest.webmanifest?k=${encodeURIComponent(key)}`);
 }
 
-/* ── On the PC, web links open in Zen ───────────────────────────────
- * Dyzen runs in its own Edge window there, which would keep links to itself.
- * Each external link is handed to the PC, which opens it in Zen. On the phone
- * links open as usual. */
+/* ── Where links open ────────────────────────────────────────────────
+ * On the PC Dyzen runs in its own Edge window, which would keep links to itself.
+ * Each external link is handed to the PC: chats go to the WhatsApp app or the
+ * reused chats window, the rest to Zen. On the phone WhatsApp goes straight to
+ * the app; other links open as usual. */
 let onPc = false;
 let linksHooked = false;
 export function setLocal(local?: boolean) {
@@ -86,10 +87,19 @@ export function setLocal(local?: boolean) {
   // Bubble phase on document: React's own onClick handlers (mark as contacted,
   // copy the message) have already run by the time this sees the click.
   document.addEventListener('click', (e) => {
-    if (!onPc || e.defaultPrevented || e.button !== 0) return;
+    if (e.defaultPrevented || e.button !== 0) return;
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
     if (!a) return;
     const url = new URL(a.href, location.href);
+    // On the phone, WhatsApp opens straight in the app instead of a browser tab first.
+    if (!onPc) {
+      if (url.hostname === 'wa.me') {
+        e.preventDefault();
+        const phone = url.pathname.replace(/\D/g, '');
+        location.href = `whatsapp://send?phone=${phone}&text=${encodeURIComponent(url.searchParams.get('text') || '')}`;
+      }
+      return;
+    }
     if (!/^https?:$/.test(url.protocol) || url.origin === location.origin) return;
     e.preventDefault();
     api('/sistema/abrir', { body: { url: url.href } }).catch(() => window.open(url.href, '_blank', 'noreferrer'));

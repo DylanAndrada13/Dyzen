@@ -65,11 +65,8 @@ export async function closeLoginWindow() {
   if (ctx && mode === 'visible') { await ctx.close().catch(() => {}); ctx = null; mode = null; }
 }
 
-/**
- * Copy the Instagram / TikTok / Facebook cookies from the user's Zen browser into
- * Dyzen's profile, for when they log in there instead of in the Edge window.
- */
-export async function importFromZen() {
+/** The Instagram / TikTok / Facebook sessions saved in the user's Zen browser, as cookies. */
+export function zenCookies() {
   const base = join(process.env.APPDATA || '', 'zen');
   const ini = readFileSync(join(base, 'profiles.ini'), 'utf8');
   const rel = ini.match(/^Default=(Profiles\/.+)$/m)?.[1] || ini.match(/^Path=(.+)$/m)?.[1];
@@ -80,10 +77,10 @@ export async function importFromZen() {
     for (const ext of ['', '-wal']) if (existsSync(src + ext)) copyFileSync(src + ext, join(tmp, 'cookies.sqlite' + ext));
     const db = new DatabaseSync(join(tmp, 'cookies.sqlite'));
     const rows = db.prepare(`SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite FROM moz_cookies
-      WHERE host LIKE '%instagram.com' OR host LIKE '%tiktok.com' OR host LIKE '%facebook.com'`).all();
+      WHERE host LIKE '%instagram.com' OR host LIKE '%tiktok.com' OR host LIKE '%facebook.com' OR host LIKE '%messenger.com'`).all();
     db.close();
     const sameSite = ['None', 'Lax', 'Strict'];
-    const cookies = rows.map((r) => {
+    return rows.map((r) => {
       const exp = Number(r.expiry);
       const ss = sameSite[r.sameSite] || 'Lax';
       return {
@@ -92,13 +89,21 @@ export async function importFromZen() {
         secure: !!r.isSecure || ss === 'None', httpOnly: !!r.isHttpOnly, sameSite: ss,
       };
     });
-    if (!cookies.length) throw new Error('Zen no tiene sesiones de Instagram, TikTok ni Facebook.');
-    const context = await getContext();
-    await context.addCookies(cookies);
-    return cookies.length;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+/**
+ * Copy the Instagram / TikTok / Facebook cookies from the user's Zen browser into
+ * Dyzen's profile, for when they log in there instead of in the Edge window.
+ */
+export async function importFromZen() {
+  const cookies = zenCookies();
+  if (!cookies.length) throw new Error('Zen no tiene sesiones de Instagram, TikTok ni Facebook.');
+  const context = await getContext();
+  await context.addCookies(cookies);
+  return cookies.length;
 }
 
 /** Which networks have a saved session. */

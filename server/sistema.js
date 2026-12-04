@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { db } from './db.js';
+import { chatNetwork, openChat } from './chats.js';
 import { isLocal, lanAddress, pairingKey, currentPairCode, newPairCode } from './access.js';
 
 const run = promisify(execFile);
@@ -197,11 +198,14 @@ sistema.put('/web', pcOnly, (req, res) => {
 /** The code to type in the Home Screen app (PC only). */
 sistema.get('/codigo', pcOnly, (req, res) => res.json(req.query.nuevo ? newPairCode() : currentPairCode()));
 
-/** A link clicked in Dyzen on this PC: open it in Zen. */
-sistema.post('/abrir', pcOnly, (req, res) => {
+/** A link clicked in Dyzen on this PC: chats in the WhatsApp app or the chats window, the rest in Zen. */
+sistema.post('/abrir', pcOnly, async (req, res) => {
   let url;
   try { url = new URL(String(req.body?.url || '')); } catch { return res.status(400).json({ error: 'Link inválido.' }); }
   if (!/^https?:$/.test(url.protocol)) return res.status(400).json({ error: 'Solo abro links web.' });
+  if (chatNetwork(url.href)) {
+    try { return res.json({ ok: true, via: await openChat(url.href) }); } catch { /* no window: fall back to Zen */ }
+  }
   openUrl(url.href);
   res.json({ ok: true, zen: Boolean(zenExe()) });
 });
