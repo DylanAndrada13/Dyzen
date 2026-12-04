@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, Search, Users, MessageSquareText } from 'lucide-react';
-import { api, setPc, type Meta } from './api';
+import { api, setPc, setLocal, type Meta } from './api';
 import Inicio from './views/Inicio';
 import Logo from './views/Logo';
 import Buscar from './views/Buscar';
@@ -51,7 +51,7 @@ export default function App() {
 
   const go = useCallback((r: Route) => transition(() => { setRoute(r); window.scrollTo(0, 0); }), []);
 
-  const loadMeta = useCallback(() => api<Meta>('/meta').then((m) => { setPc(m.pc); setMeta(m); }).catch(() => setMeta(null)), []);
+  const loadMeta = useCallback(() => api<Meta>('/meta').then((m) => { setPc(m.pc); setLocal(m.local); setMeta(m); }).catch(() => setMeta(null)), []);
   useEffect(() => { loadMeta(); }, [loadMeta]);
   useEffect(() => { api<{ due: number }>('/leads?status=contactado').then((d) => setDue(d.due)).catch(() => {}); }, []);
   useEffect(() => { if (location.hash.slice(1) !== route) history.replaceState(null, '', `#${route}`); }, [route]);

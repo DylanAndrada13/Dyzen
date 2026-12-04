@@ -48,6 +48,20 @@ async function setAutostart(on) {
   else await run('reg.exe', ['delete', RUN_KEY, '/v', 'Dyzen', '/f'], { windowsHide: true }).catch(() => {});
 }
 
+/* ── Web links from Dyzen open in Zen (the default browser if Zen isn't there) ── */
+
+const zenExe = () => [
+  join(process.env.ProgramFiles || 'C:\\Program Files', 'Zen Browser', 'zen.exe'),
+  join(process.env.LOCALAPPDATA || '', 'Zen Browser', 'zen.exe'),
+  join(process.env.LOCALAPPDATA || '', 'Programs', 'Zen Browser', 'zen.exe'),
+].find((p) => existsSync(p)) || null;
+
+export function openUrl(url) {
+  const zen = zenExe();
+  if (zen) spawn(zen, [url], { detached: true, stdio: 'ignore' }).unref();
+  else spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
+
 /* ── Tailscale ── */
 
 // Checked each time: Tailscale may get installed while Dyzen is running.
@@ -180,10 +194,19 @@ sistema.put('/web', pcOnly, (req, res) => {
   res.json({ web: url.origin });
 });
 
+/** A link clicked in Dyzen on this PC: open it in Zen. */
+sistema.post('/abrir', pcOnly, (req, res) => {
+  let url;
+  try { url = new URL(String(req.body?.url || '')); } catch { return res.status(400).json({ error: 'Link inválido.' }); }
+  if (!/^https?:$/.test(url.protocol)) return res.status(400).json({ error: 'Solo abro links web.' });
+  openUrl(url.href);
+  res.json({ ok: true, zen: Boolean(zenExe()) });
+});
+
 /** Open the Tailscale app so the user signs in themself. */
 sistema.post('/tailscale/abrir', pcOnly, async (req, res) => {
   const ts = await tailscale();
-  if (ts.loginUrl) spawn('cmd.exe', ['/c', 'start', '', ts.loginUrl], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  if (ts.loginUrl) openUrl(ts.loginUrl);
   else if (tsExe()) spawn(tsExe(), ['up'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   res.json({ ok: true });
 });

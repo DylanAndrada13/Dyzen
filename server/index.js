@@ -81,6 +81,7 @@ app.get('/api/meta', (req, res) => {
     keys: { brave: Boolean(process.env.BRAVE_API_KEY), google: Boolean(process.env.GOOGLE_PLACES_KEY) },
     settings: getSettings(),
     pc: getSettings().pc_url || null,
+    local: isLocal(req),
   });
 });
 

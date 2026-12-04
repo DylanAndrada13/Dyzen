@@ -41,6 +41,7 @@ export type Meta = {
   keys: { brave: boolean; google: boolean };
   settings: Record<string, string>;
   pc?: string | null;
+  local?: boolean;
 };
 
 /* ── Where the PC is ────────────────────────────────────────────────
@@ -59,6 +60,29 @@ export function rememberKey() {
   const key = pairKey();
   // The Home Screen app has its own storage on iOS: its start URL must carry the key.
   if (key) document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/manifest.webmanifest?k=${encodeURIComponent(key)}`);
+}
+
+/* ── On the PC, web links open in Zen ───────────────────────────────
+ * Dyzen runs in its own Edge window there, which would keep links to itself.
+ * Each external link is handed to the PC, which opens it in Zen. On the phone
+ * links open as usual. */
+let onPc = false;
+let linksHooked = false;
+export function setLocal(local?: boolean) {
+  onPc = Boolean(local);
+  if (linksHooked) return;
+  linksHooked = true;
+  // Bubble phase on document: React's own onClick handlers (mark as contacted,
+  // copy the message) have already run by the time this sees the click.
+  document.addEventListener('click', (e) => {
+    if (!onPc || e.defaultPrevented || e.button !== 0) return;
+    const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+    if (!a) return;
+    const url = new URL(a.href, location.href);
+    if (!/^https?:$/.test(url.protocol) || url.origin === location.origin) return;
+    e.preventDefault();
+    api('/sistema/abrir', { body: { url: url.href } }).catch(() => window.open(url.href, '_blank', 'noreferrer'));
+  });
 }
 
 let pcOrigin: string | null = null;
