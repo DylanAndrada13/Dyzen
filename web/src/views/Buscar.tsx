@@ -22,6 +22,7 @@ type Job = {
   saved: number;
   withWeb: number;
   abroad?: number;
+  inactive?: number;
   duplicates: number;
   found: (Lead & { followers?: number | string | null })[];
   via: Partial<Record<Red, 'cuenta' | 'buscador'>>;
@@ -149,7 +150,7 @@ export default function Buscar({ notify, onOpenProspectos }: { meta: Meta; notif
               <div className="run-count"><strong>{job.saved}</strong> {job.saved === 1 ? 'negocio nuevo sin web' : 'negocios nuevos sin web'}</div>
               <div className="run-msg">
                 {running && <Loader2 size={14} className="spin" />}
-                {running ? job.message : job.status === 'done' ? `Listo · ${job.seen} revisados, ${job.withWeb} con web${job.abroad ? ` y ${job.abroad} de otros países` : ''} descartados` : job.message}
+                {running ? job.message : job.status === 'done' ? `Listo · ${job.seen} revisados. Descarté ${[`${job.withWeb} con web`, job.inactive ? `${job.inactive} sin publicar hace más de una semana` : '', job.abroad ? `${job.abroad} de otros países` : '', job.duplicates ? `${job.duplicates} que ya tenías` : ''].filter(Boolean).join(', ')}` : job.message}
               </div>
             </div>
             {job.saved > 0 && !running && <button className="btn sm" onClick={onOpenProspectos}>Ver</button>}

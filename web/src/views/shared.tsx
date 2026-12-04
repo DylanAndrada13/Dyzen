@@ -12,6 +12,7 @@ export function ContactTags({ lead }: { lead: Lead }) {
   if (lead.website_kind === 'real') tags.push({ text: 'Tiene web', tone: 'red' });
   else if (lead.website_kind === 'social') tags.push({ text: 'Solo redes', tone: '' });
   else if (lead.website_kind === 'unknown') tags.push({ text: 'Web a verificar', tone: '' });
+  if (lead.last_post_at) tags.push({ text: `Publicó ${relativeDay(lead.last_post_at)}`, tone: '' });
   return <>{tags.map((t) => <span key={t.text} className={`tag ${t.tone}`}>{t.text}</span>)}</>;
 }
 

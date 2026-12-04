@@ -1,12 +1,17 @@
 // Contact helpers: classify websites, extract social handles, normalize
 // Argentine phone numbers into WhatsApp (wa.me) form.
 
+// Social networks, messaging and maps. Any other link (a link-in-bio page like
+// beacons.ai or linktr.ee, a store, a Mercado Shops page) counts as a website:
+// that business already has somewhere of its own on the web.
 const SOCIAL_HOSTS = [
-  'instagram.com', 'facebook.com', 'fb.com', 'fb.me', 'm.facebook.com', 'tiktok.com',
-  'wa.me', 'api.whatsapp.com', 'whatsapp.com', 'linktr.ee', 'linkin.bio', 'beacons.ai',
-  'mercadolibre.com.ar', 'mercadoshops.com.ar', 'google.com', 'goo.gl', 'g.page',
-  'business.site', 'x.com', 'twitter.com', 'youtube.com', 'pinterest.com',
+  'instagram.com', 'instagr.am', 'ig.me', 'facebook.com', 'fb.com', 'fb.me', 'fb.watch', 'm.me', 'messenger.com',
+  'tiktok.com', 'vm.tiktok.com', 'wa.me', 'wa.link', 'whatsapp.com', 'api.whatsapp.com', 'chat.whatsapp.com',
+  'x.com', 'twitter.com', 't.co', 'youtube.com', 'youtu.be', 'pinterest.com', 'pin.it', 'threads.net', 'threads.com',
+  'snapchat.com', 'linkedin.com', 'lnkd.in', 't.me', 'telegram.me', 'twitch.tv', 'kwai.com', 'spotify.com',
+  'soundcloud.com', 'maps.app.goo.gl', 'goo.gl', 'g.page', 'g.co', 'maps.google.com',
 ];
+const MAIL_HOSTS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'yahoo.com.ar', 'live.com', 'icloud.com', 'hotmail.com.ar'];
 
 function hostOf(url) {
   try {
@@ -17,12 +22,30 @@ function hostOf(url) {
   }
 }
 
-/** 'none' = no site, 'social' = only social/link-in-bio, 'real' = own website. */
+/** 'none' = no link, 'social' = only social networks, messaging or email, 'real' = a site of its own. */
 export function websiteKind(url) {
   if (!url || !String(url).trim()) return 'none';
-  const host = hostOf(String(url).trim());
-  if (!host) return 'none';
-  return SOCIAL_HOSTS.some((h) => host === h || host.endsWith(`.${h}`)) ? 'social' : 'real';
+  const v = String(url).trim();
+  if (/^mailto:/i.test(v) || /^[^\s/@]+@[^\s/@]+\.[a-z]{2,}$/i.test(v)) return 'social';
+  const host = hostOf(v);
+  if (!host || !host.includes('.')) return 'none';
+  const is = (h) => host === h || host.endsWith(`.${h}`);
+  if (is('google.com') || is('google.com.ar')) return 'social'; // Maps, reviews
+  return SOCIAL_HOSTS.some(is) || MAIL_HOSTS.some(is) ? 'social' : 'real';
+}
+
+const TLD = 'com|net|org|ar|ai|io|co|me|app|bio|link|ee|ly|to|site|store|shop|online|tienda|page|xyz|info|biz|dev|studio|design|art|lat|uy|cl|mx|es|us|club|pro|tv|web|website|blog|digital|agency|beauty|cafe|market|top';
+const LINK_RE = new RegExp(`(?:https?:\\/\\/)?(?:www\\.)?(?:[a-z0-9-]+\\.)+(?:${TLD})(?![a-z0-9-])(?:\\/[^\\s·,;)"'<>]*)?`, 'gi');
+
+/** Every web address written in free text (a bio, a card), without email addresses. */
+export function linksInText(text) {
+  const out = [];
+  for (const m of String(text || '').matchAll(LINK_RE)) {
+    const before = text[m.index - 1];
+    if (before === '@' || /[\w.-]/.test(before || '')) continue; // part of an email or a word
+    out.push(m[0].replace(/[.)]+$/, ''));
+  }
+  return out;
 }
 
 const IG_RESERVED = new Set(['p', 'reel', 'reels', 'explore', 'stories', 'accounts', 'tv', 'direct', 'tags']);

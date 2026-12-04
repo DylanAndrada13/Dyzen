@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ChevronLeft, Search, Users, MessageSquareText } from 'lucide-react';
+import { ChevronLeft, Search, Users, MessageSquareText, Briefcase } from 'lucide-react';
 import { api, ApiError, setPc, setLocal, type Meta } from './api';
 import Vincular from './views/Vincular';
 import Inicio from './views/Inicio';
 import Logo from './views/Logo';
+import Clientes from './views/Clientes';
 import Buscar from './views/Buscar';
 import Prospectos from './views/Prospectos';
 import Mensajes from './views/Mensajes';
@@ -12,10 +13,10 @@ import Fotos from './views/Fotos';
 import Codigo from './views/Codigo';
 import Conexion from './views/Conexion';
 
-type Tab = 'buscar' | 'prospectos' | 'mensajes';
+type Tab = 'clientes' | 'buscar' | 'prospectos' | 'mensajes';
 type Route = 'inicio' | 'fotos' | 'codigo' | 'conexion' | Tab;
 
-const TITLES: Record<Exclude<Route, 'inicio'>, string> = { buscar: 'Buscar', prospectos: 'Prospectos', mensajes: 'Mensajes', fotos: 'Fotos', codigo: 'Código', conexion: 'Conexión' };
+const TITLES: Record<Exclude<Route, 'inicio'>, string> = { clientes: 'Clientes', buscar: 'Buscar clientes nuevos', prospectos: 'Prospectos', mensajes: 'Mensajes', fotos: 'Fotos', codigo: 'Código', conexion: 'Conexión' };
 const isRoute = (v: string): v is Route => v === 'inicio' || v in TITLES;
 
 /** "#codigo/<id>" (from a notification) opens that conversation. */
@@ -68,7 +69,7 @@ export default function App() {
   }, []);
 
   if (link === 'vincular') return <Vincular onDone={() => { loadMeta(); notify('Celular vinculado'); }} />;
-  if (route === 'inicio') return <Inicio onOpen={(s) => go(s === 'clientes' ? 'buscar' : s)} />;
+  if (route === 'inicio') return <Inicio onOpen={go} />;
   const soloView = route === 'fotos' ? <Fotos notify={notify} /> : route === 'codigo' ? <Codigo key={opened} notify={notify} /> : route === 'conexion' ? <Conexion notify={notify} /> : null;
 
   const toastEl = <div className={`toast${toast ? ' show' : ''}`} role="status" aria-live="polite">{toast}</div>;
@@ -100,6 +101,13 @@ export default function App() {
       <main className="page">
         {!meta ? (
           <div className="empty"><h2>No llego a tu compu</h2><p>Fijate que la compu esté prendida y con Dyzen abierto. Después recargá.</p></div>
+        ) : route === 'clientes' ? (
+          <Clientes
+            meta={meta}
+            notify={notify}
+            onSearch={() => go('buscar')}
+            onList={(f) => { sessionStorage.setItem('dyzen:prospectos-filtro', f); go('prospectos'); }}
+          />
         ) : route === 'buscar' ? (
           <Buscar meta={meta} notify={notify} onOpenProspectos={() => go('prospectos')} />
         ) : route === 'prospectos' ? (
@@ -110,6 +118,9 @@ export default function App() {
       </main>
 
       <nav className="tabs" aria-label="Clientes">
+        <button className="tab" aria-current={route === 'clientes' ? 'page' : undefined} onClick={() => go('clientes')}>
+          <Briefcase size={21} strokeWidth={1.9} />Clientes
+        </button>
         <button className="tab" aria-current={route === 'buscar' ? 'page' : undefined} onClick={() => go('buscar')}>
           <Search size={21} strokeWidth={1.9} />Buscar
         </button>

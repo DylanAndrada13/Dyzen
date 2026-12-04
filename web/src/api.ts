@@ -28,11 +28,12 @@ export type Lead = {
   draft_by?: 'local' | 'chatgpt' | 'claude' | 'editado' | null;
   draft_at?: string | null;
   draft_error?: string | null;
+  last_post_at?: string | null;
 };
 
 export const AI_NAME: Record<string, string> = { local: 'la IA de tu compu', chatgpt: 'ChatGPT', claude: 'Claude' };
 
-export type Status = 'nuevo' | 'contactado' | 'respondio' | 'interesado' | 'cerrado' | 'descartado';
+export type Status = 'nuevo' | 'contactado' | 'respondio' | 'interesado' | 'trabajando' | 'cerrado' | 'descartado';
 
 export type Meta = {
   rubros: { id: string; label: string }[];
@@ -140,8 +141,20 @@ export const STATUS_LABEL: Record<Status, string> = {
   contactado: 'Contactados',
   respondio: 'Respondieron',
   interesado: 'Interesados',
-  cerrado: 'Clientes',
+  trabajando: 'Clientes actuales',
+  cerrado: 'Trabajos terminados',
   descartado: 'Descartados',
+};
+
+/** The same states for one business, as its sheet shows them. */
+export const STATUS_ONE: Record<Status, string> = {
+  nuevo: 'Nuevo',
+  contactado: 'Contactado',
+  respondio: 'Respondió',
+  interesado: 'Interesado',
+  trabajando: 'Cliente actual',
+  cerrado: 'Trabajo terminado',
+  descartado: 'Descartado',
 };
 
 export function renderTemplate(body: string, lead: Lead, rubroLabel: string, settings: Record<string, string>) {

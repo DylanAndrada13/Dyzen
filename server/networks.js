@@ -2,7 +2,7 @@
 // background browser and the session the user started. Slow on purpose: a
 // person-like pace keeps the account out of trouble.
 import { newPage } from './browser.js';
-import { websiteKind, phoneFromText, mentionsWhatsapp, normalizeArPhone, facebookPage } from './contact.js';
+import { websiteKind, linksInText, phoneFromText, mentionsWhatsapp, normalizeArPhone, facebookPage } from './contact.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pause = (min, max) => sleep(min + Math.random() * (max - min));
@@ -25,12 +25,21 @@ function siteVerdict(urls) {
   return { website: null, website_kind: 'none' };
 }
 
-// A web address written in a search card ("www.parfumia.com.ar"), if any.
+// A web address written in a bio or a search card ("beacons.ai/negocio"), if any.
 function siteFromText(text) {
-  const urls = (text.match(/\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|ar|store|shop|online|tienda)(?:\.ar)?\b[^\s·]*/gi) || []);
+  const urls = linksInText(text);
   if (!urls.length) return { website: null, website_kind: 'unknown' };
   const v = siteVerdict(urls);
   return v.website_kind === 'real' ? v : { website: v.website, website_kind: 'unknown' };
+}
+
+/** Links of the profile plus any address written in the bio: one with its own site wins. */
+const siteOf = (links, bio) => siteVerdict([...links, ...linksInText(bio)]);
+
+/** Newest post among the dates seen (pinned posts can be old, so not just the first). */
+function lastPost(times) {
+  const t = times.filter((x) => x > 1e9);
+  return t.length ? new Date(Math.max(...t) * 1000).toISOString() : null;
 }
 
 function phoneFields(...candidates) {
@@ -74,8 +83,18 @@ export async function instagram({ keyword, lugar, limit = 25, shouldStop, onProg
     if (shouldStop()) break;
     onProgress?.(`Instagram · @${username}`);
     const loaded = waitForGraphql(page, 'PolarisProfilePageContentQuery');
+    // The posts grid arrives in its own request; keep every post date it brings.
+    const times = [];
+    const onPosts = async (r) => {
+      if (!/instagram\.com\/(api\/graphql|graphql\/query|api\/v1\/feed)/.test(r.url())) return;
+      const t = await r.text().catch(() => '');
+      for (const m of t.matchAll(/"taken_at(?:_timestamp)?":(\d{10})/g)) times.push(Number(m[1]));
+    };
+    page.on('response', onPosts);
     await page.goto(`https://www.instagram.com/${username}/`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
     const u = (await loaded)?.data?.user;
+    for (let i = 0; i < 6 && !times.length && u?.media_count !== 0; i++) await sleep(800);
+    page.off('response', onPosts);
     if (u?.username) {
       const links = [u.external_url, ...(u.bio_links || []).map((b) => b.url)];
       const bio = u.biography || '';
@@ -88,7 +107,9 @@ export async function instagram({ keyword, lugar, limit = 25, shouldStop, onProg
         snippet: [u.category, bio].filter(Boolean).join(' · ').slice(0, 500),
         followers: u.follower_count ?? null,
         mentions_whatsapp: mentionsWhatsapp(bio) || links.some((l) => /wa\.me|whatsapp\.com/i.test(l || '')),
-        ...siteVerdict(links),
+        posts: u.media_count ?? null,
+        last_post_at: lastPost(times),
+        ...siteOf(links, bio),
         ...phoneFields(bio, ...links.map((l) => (l || '').match(/wa\.me\/(\+?\d{8,})/)?.[1])),
       });
     }
@@ -127,7 +148,18 @@ export async function tiktok({ keyword, lugar, limit = 20, shouldStop, onProgres
   for (const [handle, s] of [...found].slice(0, limit)) {
     if (shouldStop()) break;
     onProgress?.(`TikTok · @${handle}`);
+    const times = [];
+    let listed = false;
+    const onVideos = async (r) => {
+      if (!/tiktok\.com\/api\/post\/item_list/.test(r.url())) return;
+      const t = await r.text().catch(() => '');
+      listed = true;
+      for (const m of t.matchAll(/"createTime":"?(\d{10})/g)) times.push(Number(m[1]));
+    };
+    page.on('response', onVideos);
     await page.goto(`https://www.tiktok.com/@${handle}`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+    for (let i = 0; i < 10 && !listed; i++) await sleep(700);
+    page.off('response', onVideos);
     const detail = await page.evaluate(() => {
       const el = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');
       try { return JSON.parse(el.textContent).__DEFAULT_SCOPE__?.['webapp.user-detail']?.userInfo || null; } catch { return null; }
@@ -142,7 +174,9 @@ export async function tiktok({ keyword, lugar, limit = 20, shouldStop, onProgres
       snippet: bio.slice(0, 500),
       followers: detail?.stats?.followerCount ?? s.follower_count ?? null,
       mentions_whatsapp: mentionsWhatsapp(bio),
-      ...(detail ? siteVerdict([detail.user?.bioLink?.link]) : { website: null, website_kind: 'unknown' }),
+      posts: detail?.stats?.videoCount ?? null,
+      last_post_at: lastPost(times),
+      ...(detail ? siteOf([detail.user?.bioLink?.link], bio) : siteFromText(bio)),
       ...phoneFields(bio),
     });
     await pause(2000, 3500);

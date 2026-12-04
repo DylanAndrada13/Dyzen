@@ -8,11 +8,20 @@ import Enviar from './Enviar';
 type ListResponse = { leads: Lead[]; counts: Partial<Record<Status, number>>; due: number };
 
 export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify: (m: string) => void; onDue: (n: number) => void }) {
-  const [status, setStatus] = useState<Status | 'seguimiento'>('nuevo');
+  // The Clientes home can open this list on a given state.
+  const [status, setStatus] = useState<Status | 'seguimiento'>(() => {
+    const f = sessionStorage.getItem('dyzen:prospectos-filtro');
+    return f && f !== 'enviar' ? (f as Status | 'seguimiento') : 'nuevo';
+  });
   const [q, setQ] = useState('');
   const [data, setData] = useState<ListResponse | null>(null);
   const [open, setOpen] = useState<Lead | null>(null);
-  const [sending, setSending] = useState(false);
+  // "Escribirles" on the Clientes home opens the sending queue straight away.
+  const [sending, setSending] = useState(() => {
+    const go = sessionStorage.getItem('dyzen:prospectos-filtro') === 'enviar';
+    sessionStorage.removeItem('dyzen:prospectos-filtro');
+    return go;
+  });
 
   const load = useCallback(async () => {
     const params = new URLSearchParams();
@@ -30,7 +39,7 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
   useEffect(() => { const t = setTimeout(() => { load().catch(() => setData({ leads: [], counts: {}, due: 0 })); }, q ? 200 : 0); return () => clearTimeout(t); }, [load, q]);
 
   const rubroLabel = (id: string | null) => meta.rubros.find((r) => r.id === id)?.label || id || '';
-  const filters: (Status | 'seguimiento')[] = ['nuevo', 'seguimiento', 'contactado', 'respondio', 'interesado', 'cerrado', 'descartado'];
+  const filters: (Status | 'seguimiento')[] = ['nuevo', 'seguimiento', 'contactado', 'respondio', 'interesado', 'trabajando', 'cerrado', 'descartado'];
 
   if (sending) return <Enviar meta={meta} notify={notify} onClose={() => { setSending(false); load(); }} />;
 
@@ -99,6 +108,7 @@ function Empty({ status, searching }: { status: string; searching: boolean }) {
   const copy: Record<string, [string, string]> = {
     nuevo: ['Todavía no guardaste prospectos', 'Andá a Buscar, elegí un rubro y una ciudad, y guardá los negocios que te sirvan.'],
     seguimiento: ['Nadie esperando respuesta hoy', 'Cuando le escribís a alguien, Dyzen te lo recuerda a los 3 días.'],
+    trabajando: ['Todavía no hay clientes actuales', 'Cuando arranques un trabajo, abrí la ficha del negocio y marcalo como Cliente actual.'],
   };
   const [h, p] = copy[status] || ['No hay nadie en esta lista', 'Cambiá el estado de un prospecto desde su ficha para moverlo acá.'];
   return <div className="empty"><h2>{h}</h2><p>{p}</p></div>;

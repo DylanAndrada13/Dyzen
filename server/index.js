@@ -57,6 +57,7 @@ app.get('/manifest.webmanifest', (req, res) => {
       { src: '/brand/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
     shortcuts: [
+      { name: 'Clientes', url: '/#clientes', icons: [{ src: '/brand/icon-192.png', sizes: '192x192' }] },
       { name: 'Buscar clientes', url: '/#buscar', icons: [{ src: '/brand/icon-192.png', sizes: '192x192' }] },
       { name: 'Prospectos', url: '/#prospectos', icons: [{ src: '/brand/icon-192.png', sizes: '192x192' }] },
       { name: 'Código', url: '/#codigo', icons: [{ src: '/brand/icon-192.png', sizes: '192x192' }] },
@@ -64,7 +65,8 @@ app.get('/manifest.webmanifest', (req, res) => {
   }));
 });
 
-const STATUSES = ['nuevo', 'contactado', 'respondio', 'interesado', 'cerrado', 'descartado'];
+// trabajando = a current client; cerrado = the work is done. Neither shows up in searches again.
+const STATUSES = ['nuevo', 'contactado', 'respondio', 'interesado', 'trabajando', 'cerrado', 'descartado'];
 const LEAD_FIELDS = ['source', 'source_id', 'name', 'rubro', 'city', 'address', 'phone', 'whatsapp', 'phone_kind',
   'instagram', 'facebook', 'tiktok', 'website', 'website_kind', 'profile_url', 'snippet', 'lat', 'lon'];
 const EDITABLE = ['name', 'rubro', 'city', 'address', 'phone', 'instagram', 'facebook', 'tiktok', 'website', 'status', 'notes', 'followup_at'];
@@ -179,6 +181,17 @@ app.get('/api/leads', (req, res) => {
   const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) AS n FROM leads GROUP BY status').all().map((r) => [r.status, r.n]));
   const due = db.prepare("SELECT COUNT(*) AS n FROM leads WHERE followup_at IS NOT NULL AND followup_at <= date('now') AND status IN ('contactado','respondio','interesado')").get().n;
   res.json({ leads, counts, due });
+});
+
+/** The Clientes home: what to do now, current clients and the latest contacted. */
+app.get('/api/resumen', (req, res) => {
+  const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) AS n FROM leads GROUP BY status').all().map((r) => [r.status, r.n]));
+  const due = db.prepare("SELECT COUNT(*) AS n FROM leads WHERE followup_at IS NOT NULL AND followup_at <= date('now') AND status IN ('contactado','respondio','interesado')").get().n;
+  const reachable = db.prepare("SELECT COUNT(*) AS n FROM leads WHERE status = 'nuevo' AND (whatsapp IS NOT NULL OR instagram IS NOT NULL)").get().n;
+  const trabajando = db.prepare("SELECT * FROM leads WHERE status = 'trabajando' ORDER BY updated_at DESC").all();
+  const recientes = db.prepare("SELECT * FROM leads WHERE contacted_at IS NOT NULL AND status NOT IN ('trabajando','cerrado','descartado') ORDER BY contacted_at DESC LIMIT 6").all();
+  const terminados = db.prepare("SELECT * FROM leads WHERE status = 'cerrado' ORDER BY updated_at DESC LIMIT 6").all();
+  res.json({ counts, due, reachable, trabajando, recientes, terminados });
 });
 
 app.patch('/api/leads/:id', (req, res) => {

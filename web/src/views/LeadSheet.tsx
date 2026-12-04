@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AtSign, ExternalLink, MessageCircle, MessagesSquare, Video, Search, Trash2, X, Pencil, RefreshCw, Check } from 'lucide-react';
-import { api, ApiError, renderTemplate, AI_NAME, STATUS_LABEL, type Lead, type Meta, type Status, type Template } from '../api';
+import { api, ApiError, renderTemplate, AI_NAME, STATUS_ONE, type Lead, type Meta, type Status, type Template } from '../api';
 import { relativeDay, copyText } from './shared';
 
 type Props = {
@@ -217,8 +217,8 @@ export default function LeadSheet({ lead, meta, notify, onClose, onChange, onDel
         <div className="field">
           <span>Estado</span>
           <div className="chips">
-            {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
-              <button key={s} className="chip" aria-pressed={l.status === s} onClick={() => patch({ status: s })}>{STATUS_LABEL[s]}</button>
+            {(Object.keys(STATUS_ONE) as Status[]).map((s) => (
+              <button key={s} className="chip" aria-pressed={l.status === s} onClick={() => patch({ status: s })}>{STATUS_ONE[s]}</button>
             ))}
           </div>
         </div>

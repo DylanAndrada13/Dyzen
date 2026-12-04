@@ -9,8 +9,25 @@ import * as native from './networks.js';
 import { countryOf } from './pais.js';
 import { queueDrafts } from './borradores.js';
 import {
-  websiteKind, instagramHandle, tiktokHandle, facebookPage, phoneFromText, mentionsWhatsapp,
+  websiteKind, linksInText, instagramHandle, tiktokHandle, facebookPage, phoneFromText, mentionsWhatsapp,
 } from './contact.js';
+
+try { db.exec('ALTER TABLE leads ADD COLUMN last_post_at TEXT'); } catch { /* already there */ }
+
+// Once: link-in-bio pages (beacons.ai, linktr.ee…) and stores now count as a
+// website, also when the address is only written in the bio. New prospects that
+// turn out to have one leave the list.
+if (!db.prepare("SELECT 1 FROM settings WHERE key = 'mig_web_v2'").get()) {
+  const setKind = db.prepare('UPDATE leads SET website = ?, website_kind = ? WHERE id = ?');
+  const drop = db.prepare("UPDATE leads SET status = 'descartado', notes = trim(coalesce(notes, '') || char(10) || 'Tiene web: ' || ?) WHERE id = ? AND status = 'nuevo'");
+  for (const l of db.prepare('SELECT id, website, snippet FROM leads').all()) {
+    const links = [l.website, ...linksInText(l.snippet)].filter(Boolean);
+    const real = links.find((u) => websiteKind(u) === 'real');
+    if (real) { setKind.run(real, 'real', l.id); drop.run(real, l.id); }
+    else if (l.website) setKind.run(l.website, websiteKind(l.website), l.id);
+  }
+  db.prepare("INSERT INTO settings (key, value) VALUES ('mig_web_v2', '1')").run();
+}
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -188,7 +205,12 @@ export function readResult(network, result, keyword, lugar) {
 
 // ---------------------------------------------------------------- jobs
 
-const FIELDS = ['source', 'source_id', 'name', 'rubro', 'city', 'phone', 'whatsapp', 'phone_kind', 'instagram', 'facebook', 'tiktok', 'website', 'website_kind', 'profile_url', 'snippet'];
+const FIELDS = ['source', 'source_id', 'name', 'rubro', 'city', 'phone', 'whatsapp', 'phone_kind', 'instagram', 'facebook', 'tiktok', 'website', 'website_kind', 'profile_url', 'snippet', 'last_post_at'];
+const ACTIVE_DAYS = 7;
+
+/** Already in Dyzen under another network or source (a client, someone contacted, a discarded one…). */
+const known = db.prepare(`SELECT id FROM leads WHERE (instagram IS NOT NULL AND instagram = ?)
+  OR (tiktok IS NOT NULL AND tiktok = ?) OR (facebook IS NOT NULL AND facebook = ?) OR (whatsapp IS NOT NULL AND whatsapp = ?) LIMIT 1`);
 const insert = db.prepare(`INSERT OR IGNORE INTO leads (${FIELDS.join(',')}) VALUES (${FIELDS.map(() => '?').join(',')})`);
 
 let current = null;
@@ -225,6 +247,7 @@ export function startJob({ keywords, lugar, redes }) {
     saved: 0,
     withWeb: 0,
     abroad: 0,
+    inactive: 0,
     duplicates: 0,
     found: [],
     via: {},
@@ -246,6 +269,13 @@ function keep(job, lead, seen) {
   if (lead.website_kind === 'real') { job.withWeb++; return; }
   // Only Argentine businesses. Unclear ones stay; the AI checks them while drafting.
   if (countryOf(lead) === 'otro') { job.abroad++; return; }
+  // Only accounts that posted in the last week (or that have no posts at all: out).
+  // When the dates couldn't be read (Facebook, search engines) the lead stays.
+  const stale = lead.last_post_at
+    ? Date.now() - Date.parse(lead.last_post_at) > ACTIVE_DAYS * 864e5
+    : lead.posts === 0;
+  if (stale) { job.inactive++; return; }
+  if (known.get(lead.instagram ?? null, lead.tiktok ?? null, lead.facebook ?? null, lead.whatsapp ?? null)) { job.duplicates++; return; }
   const out = insert.run(...FIELDS.map((f) => lead[f] ?? null));
   if (!out.changes) { job.duplicates++; return; }
   job.saved++;
