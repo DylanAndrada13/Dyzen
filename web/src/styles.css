@@ -504,3 +504,8 @@ textarea.prompt { min-height: 116px; font-size: 16px; }
 .steps-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; margin-bottom: -4px; }
 .row .count { display: inline-flex; align-items: center; gap: 10px; }
 .row .count .n { color: var(--fg-2); font-variant-numeric: tabular-nums; font-weight: 650; }
+
+/* Lead sheet: rewrite the draft with the other offer */
+.draft-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.draft-offer > span { color: var(--fg-2); font-size: 13px; margin-right: 2px; }
+.draft-offer .chip:disabled { opacity: 0.45; }

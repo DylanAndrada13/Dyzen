@@ -261,6 +261,7 @@ app.put('/api/settings', (req, res) => {
     if (k === 'mi_nombre') up.run(k, String(v ?? ''));
     if (k === 'ia_mensajes' && ['local', 'auto', 'chatgpt', 'claude'].includes(v)) up.run(k, v);
     if (k === 'ia_modelo_local') up.run(k, String(v ?? ''));
+    if (k === 'ia_oferta' && ['sistema', 'web', 'auto'].includes(v)) up.run(k, v);
   }
   res.json({ settings: getSettings() });
 });

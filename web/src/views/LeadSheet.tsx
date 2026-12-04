@@ -57,11 +57,11 @@ export default function LeadSheet({ lead, meta, notify, onClose, onChange, onDel
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lead?.id]);
 
-  async function writeDraft(id: number) {
+  async function writeDraft(id: number, oferta?: 'sistema' | 'web') {
     setWriting(true);
     setDraftError(null);
     try {
-      const { lead: updated } = await api<{ lead: Lead }>(`/borradores/${id}`, { body: {} });
+      const { lead: updated } = await api<{ lead: Lead }>(`/borradores/${id}`, { body: oferta ? { oferta } : {} });
       setDraftText(updated.draft || '');
       setEditing(false);
       onChange(updated);
@@ -154,6 +154,13 @@ export default function LeadSheet({ lead, meta, notify, onClose, onChange, onDel
               <div className="preview">{draftText}</div>
             ) : (
               <div className="preview draft-empty">{draftError || 'Todavía no hay mensaje para este negocio.'}</div>
+            )}
+            {l.id && !editing && (
+              <div className="draft-offer">
+                <span>Reescribir ofreciendo</span>
+                <button className="chip" onClick={() => writeDraft(l.id!, 'sistema')} disabled={writing}>Un sistema</button>
+                <button className="chip" onClick={() => writeDraft(l.id!, 'web')} disabled={writing}>Una página web</button>
+              </div>
             )}
             <div className="draft-bar">
               <span>{!writing && !editing && draftText ? aiBy : ''}</span>

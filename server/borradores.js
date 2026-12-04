@@ -134,10 +134,16 @@ async function ask(prompt) {
 
 /* ── The brief ─────────────────────────────────────────────────────── */
 
-// The message the user wrote as the model: every draft follows it, adapted to the business.
-const MODELO = `Holaa, ¿cómo andan?
+// The messages the user wrote as models: every draft follows one, adapted to the business.
+const MODELO = {
+  sistema: `Holaa, ¿cómo andan?
 Estuve viendo su perfil y quiero presentarles una propuesta que podría interesarles.
-Consiste en armarles un sistema para que sus clientes saquen turno online y ustedes tengan menos consultas por WhatsApp, automatizando y agilizando todo lo que hoy hacen a mano. ¿Quieren que les muestre un ejemplo de cómo podría quedar?`;
+Consiste en armarles un sistema para que sus clientes saquen turno online y ustedes tengan menos consultas por WhatsApp, automatizando y agilizando todo lo que hoy hacen a mano. ¿Quieren que les muestre un ejemplo de cómo podría quedar?`,
+  web: `Holaa, ¿cómo andan?
+Estuve viendo su perfil y quiero presentarles una propuesta que podría interesarles.
+Consiste en armarles una página web que los presente, muestre sus servicios y atraiga clientes nuevos, así tienen más visibilidad en internet y les llegan más consultas. ¿Quieren que les muestre un ejemplo de cómo podría quedar?`,
+};
+export const OFERTAS = ['sistema', 'web', 'auto'];
 
 // Small changes so a batch of messages doesn't read copy-pasted.
 const SALUDOS = ['Holaa, ¿cómo andan?', 'Hola, ¿cómo andan?', 'Holaa, ¿cómo va?', 'Buenas, ¿cómo andan?', 'Hola, ¿qué tal?'];
@@ -160,20 +166,34 @@ function describe(l) {
   };
 }
 
-function brief(leads, firma) {
+const SERVICIO_SISTEMA = `Elegí el sistema que más le sirve según lo que hace y lo que dice su bio. Si trabajan con turnos o reservas (peluquerías, barberías, uñas, estética, consultorios, entrenadores, tatuadores, canchas, clases), es el sistema de turnos online del modelo. Si venden productos, es un catálogo online con pedidos por WhatsApp o una tienda online con Mercado Pago. Si es gastronomía, un menú digital con pedidos.`;
+const SERVICIO_WEB = `Ofrecé una página web que presente al negocio, muestre sus servicios o productos y atraiga clientes nuevos, para que tengan más visibilidad en internet (que los encuentren en Google) y les lleguen más consultas. Contá en pocas palabras qué mostraría la página según su rubro (sus trabajos, sus servicios, sus productos, el local).`;
+
+function brief(leads, firma, oferta = 'sistema') {
+  const modelos = oferta === 'auto'
+    ? `Hay dos mensajes modelo, que escribió él. Para cada negocio elegí el que más le sirve: el del sistema si trabajan con turnos, pedidos o reservas que hoy manejan por WhatsApp; el de la página web si lo que más les falta es que los conozcan y les lleguen clientes nuevos.
+--- Modelo A: sistema ---
+${MODELO.sistema}
+--- Modelo B: página web ---
+${MODELO.web}
+---`
+    : `Todos los mensajes se basan en este mensaje modelo, que escribió él:
+---
+${MODELO[oferta]}
+---`;
+  const servicio = oferta === 'web' ? SERVICIO_WEB
+    : oferta === 'sistema' ? SERVICIO_SISTEMA
+    : `Si usás el modelo A: ${SERVICIO_SISTEMA} Si usás el modelo B: ${SERVICIO_WEB}`;
   return `Sos ${firma ? `${firma}, ` : ''}un desarrollador freelance argentino. Le escribís por primera vez, por mensaje directo o WhatsApp, a negocios chicos de Argentina que no tienen página web, para ofrecerles un servicio.
 
-Todos los mensajes se basan en este mensaje modelo, que escribió él:
----
-${MODELO}
----
+${modelos}
 
 Para cada negocio de la lista:
-1. Elegí el servicio que más le sirve según lo que hace y lo que dice su bio. Si trabajan con turnos o reservas (peluquerías, barberías, uñas, estética, consultorios, entrenadores, tatuadores, canchas, clases), es el sistema de turnos online del modelo. Si venden productos, es un catálogo online con pedidos por WhatsApp o una tienda online con Mercado Pago. Si es gastronomía, un menú digital con pedidos. Elegí uno solo.
+1. ${servicio} Elegí uno solo.
 2. Escribí el mensaje siguiendo el modelo, en este orden y con las mismas ideas:
    a. El saludo: usá el "saludo" que trae cada negocio.
    b. Que estuviste viendo su perfil y querés presentarles una propuesta que podría interesarles.
-   c. En qué consiste: en una oración, qué les armarías y qué les ahorra (menos consultas por WhatsApp, menos cosas a mano, más pedidos o turnos), adaptado a su rubro. Si es el sistema de turnos, usá casi las mismas palabras del modelo.
+   c. En qué consiste: en una oración, qué les armarías y qué ganan con eso, adaptado a su rubro. Usá casi las mismas palabras del modelo.
    d. Cerrá preguntando si quieren que les muestres un ejemplo de cómo podría quedar.
    Podés cambiar alguna palabra para que no todos queden idénticos, pero mantené el tono, el largo y la estructura del modelo. Respetá los saltos de línea del modelo.
 - Hablales de ustedes, como el modelo. Si claramente es una persona sola, de vos ("¿cómo andás?", "tu perfil", "te muestre").
@@ -184,7 +204,7 @@ Para cada negocio de la lista:
 Además, para los que tengan "dudoso_si_es_de_argentina": true, decidí con la bio y el nombre si el negocio es de Argentina. Si claramente es de otro país (por ejemplo dice Perú, Uruguay, México, España, Colombia, o escribe con "tú" y palabras de otro país), poné "argentina": "no". Si es de Argentina, "si". Si no se puede saber, "no se".
 
 Respondé SOLO con un JSON válido, sin texto antes ni después, con esta forma (los saltos de línea del mensaje van como \\n):
-[{"id": 123, "servicio": "Sistema de turnos online", "argentina": "si", "mensaje": "..."}]
+[{"id": 123, "servicio": "${oferta === 'web' ? 'Página web para presentar el negocio' : 'Sistema de turnos online'}", "argentina": "si", "mensaje": "..."}]
 
 Negocios:
 ${JSON.stringify(leads.map(describe), null, 1)}`;
@@ -220,17 +240,18 @@ const saveDraft = db.prepare(`UPDATE leads SET draft = ?, draft_service = ?, dra
 const saveError = db.prepare('UPDATE leads SET draft_error = ? WHERE id = ?');
 const discard = db.prepare(`UPDATE leads SET status = 'descartado', notes = trim(coalesce(notes, '') || ' ' || ?), updated_at = datetime('now') WHERE id = ? AND status = 'nuevo'`);
 
-export async function draftNow(ids) {
+export async function draftNow(ids, oferta) {
   if (order()[0] === 'local' && ids.length > 1) {
     const out = [];
-    for (const id of ids) out.push(...(await draftNow([id])));
+    for (const id of ids) out.push(...(await draftNow([id], oferta)));
     return out;
   }
   const leads = ids.map((id) => db.prepare('SELECT * FROM leads WHERE id = ?').get(id)).filter(Boolean);
   if (!leads.length) return [];
   const firma = (getSettings().mi_nombre || '').trim();
   try {
-    const { ai, text } = await ask(brief(leads, firma));
+    const pick = OFERTAS.includes(oferta) ? oferta : (getSettings().ia_oferta || 'sistema');
+    const { ai, text } = await ask(brief(leads, firma, pick));
     const items = parse(text);
     for (const it of items) {
       const lead = leads.length === 1 ? leads[0] : leads.find((l) => Number(l.id) === Number(it.id));
@@ -277,12 +298,12 @@ export const borradores = express.Router();
 borradores.get('/', async (req, res) => {
   let local = null;
   try { local = await localModels(); } catch (e) { local = { error: e.message }; }
-  res.json({ ...draftStatus(), ia: getSettings().ia_mensajes || 'auto', local });
+  res.json({ ...draftStatus(), ia: getSettings().ia_mensajes || 'auto', oferta: getSettings().ia_oferta || 'sistema', local });
 });
 
 /** Write (or rewrite) the draft of one business now and wait for it. */
 borradores.post('/:id', async (req, res) => {
-  const [lead] = await draftNow([Number(req.params.id)]);
+  const [lead] = await draftNow([Number(req.params.id)], req.body?.oferta);
   if (!lead) return res.status(404).json({ error: 'No encontré ese negocio.' });
   if (!lead.draft || lead.draft_error) return res.status(502).json({ error: lead.draft_error || 'La IA no pudo escribir el mensaje.', lead });
   res.json({ lead });

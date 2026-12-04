@@ -56,6 +56,11 @@ if (db.prepare('SELECT COUNT(*) AS n FROM templates').get().n === 0) {
   ins.run('Seguimiento', 'todos',
     'Hola de nuevo, ¿pudieron ver mi mensaje? Si quieren les paso un ejemplo de cómo quedaría la web de {nombre}, así lo ven antes de decidir nada. {mi_nombre}', 0);
 }
+// The web-page version of the first message, for installs that had only the system one.
+if (!db.prepare("SELECT 1 FROM templates WHERE name = 'Primer contacto: página web'").get()) {
+  db.prepare("INSERT INTO templates (name, channel, body, is_default) VALUES (?, 'todos', ?, 0)").run('Primer contacto: página web',
+    'Holaa, ¿cómo andan?\nEstuve viendo su perfil y quiero presentarles una propuesta que podría interesarles.\nConsiste en armarles una página web que los presente, muestre sus servicios y atraiga clientes nuevos, así tienen más visibilidad en internet y les llegan más consultas. ¿Quieren que les muestre un ejemplo de cómo podría quedar?');
+}
 
 export function getSettings() {
   const rows = db.prepare("SELECT key, value FROM settings WHERE key NOT IN ('llave', 'vapid_private')").all();

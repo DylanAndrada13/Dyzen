@@ -10,6 +10,7 @@ export default function Mensajes({ meta, notify, onSettings }: { meta: Meta; not
   const [miNombre, setMiNombre] = useState(meta.settings.mi_nombre || '');
 
   const [ia, setIa] = useState(meta.settings.ia_mensajes || 'auto');
+  const [oferta, setOferta] = useState(meta.settings.ia_oferta || 'sistema');
   type Local = { names?: string[]; general?: string[]; chosen?: string | null; error?: string } | null;
   const [drafts, setDrafts] = useState<{ pending: number; working: boolean; lastError: string | null; local?: Local } | null>(null);
   const local = drafts?.local;
@@ -33,6 +34,13 @@ export default function Mensajes({ meta, notify, onSettings }: { meta: Meta; not
   async function chooseIa(value: string) {
     setIa(value);
     await api('/settings', { method: 'PUT', body: { ia_mensajes: value } });
+    onSettings();
+  }
+
+  async function chooseOferta(value: string) {
+    setOferta(value);
+    await api('/settings', { method: 'PUT', body: { ia_oferta: value } });
+    notify(value === 'web' ? 'Los mensajes nuevos ofrecen una página web' : value === 'sistema' ? 'Los mensajes nuevos ofrecen un sistema' : 'La IA elige qué ofrecer a cada negocio');
     onSettings();
   }
 
@@ -77,6 +85,21 @@ export default function Mensajes({ meta, notify, onSettings }: { meta: Meta; not
         <span>Tu nombre para firmar</span>
         <input value={miNombre} onChange={(e) => setMiNombre(e.target.value)} onBlur={saveName} placeholder="Cómo querés que te conozcan" autoComplete="given-name" />
       </label>
+
+      <div className="field">
+        <span>Qué les ofrecés</span>
+        <div className="chips">
+          {[['sistema', 'Sistema de turnos o pedidos'], ['web', 'Página web'], ['auto', 'Que elija la IA']].map(([v, label]) => (
+            <button key={v} className="chip" aria-pressed={oferta === v} onClick={() => chooseOferta(v)}>{label}</button>
+          ))}
+        </div>
+      </div>
+      <p className="hint" style={{ marginTop: -6, marginBottom: 14 }}>
+        {oferta === 'web' ? 'Una página que presente al negocio, muestre sus servicios y les traiga clientes nuevos.'
+          : oferta === 'sistema' ? 'Turnos online, catálogo o pedidos, para que tengan menos consultas por WhatsApp y menos cosas a mano.'
+          : 'Sistema a los que trabajan con turnos o pedidos, página web a los que necesitan que los conozcan.'}
+        {' '}En la ficha de cada negocio podés cambiarlo para ese mensaje.
+      </p>
 
       <div className="field">
         <span>Quién escribe los mensajes</span>
