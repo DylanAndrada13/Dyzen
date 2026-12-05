@@ -1,138 +1,126 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ChevronRight, Search, Send } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowUpRight, Search } from 'lucide-react';
 import { api, STATUS_ONE, type Lead, type Meta, type Status } from '../api';
 import { relativeDay } from './shared';
 import LeadSheet from './LeadSheet';
 
-type Resumen = {
-  counts: Partial<Record<Status, number>>;
-  due: number;
-  reachable: number;
-  trabajando: Lead[];
-  recientes: Lead[];
-  terminados: Lead[];
-};
+type LeadsResponse = { leads: Lead[]; counts: Partial<Record<Status, number>>; due: number };
+type Filter = 'conversation' | 'working' | 'all';
 
 type Props = {
   meta: Meta;
   notify: (m: string) => void;
   onSearch: () => void;
-  /** Open Prospectos on one state ("seguimiento" = due to write again). */
   onList: (filtro: Status | 'seguimiento' | 'enviar') => void;
 };
 
-/** The Clientes home: start a new search, see who to write to, current clients and the latest contacted. */
-export default function Clientes({ meta, notify, onSearch, onList }: Props) {
-  const [data, setData] = useState<Resumen | null>(null);
-  const [open, setOpen] = useState<Lead | null>(null);
+const CONVERSATION: Status[] = ['contactado', 'respondio', 'interesado'];
+const COUNTER = new Intl.NumberFormat('es-AR');
 
-  const load = useCallback(() => api<Resumen>('/resumen').then(setData).catch(() => {}), []);
+export default function Clientes({ meta, notify, onSearch }: Props) {
+  const [data, setData] = useState<LeadsResponse | null>(null);
+  const [open, setOpen] = useState<Lead | null>(null);
+  const [filter, setFilter] = useState<Filter>('conversation');
+
+  const load = useCallback(() => api<LeadsResponse>('/leads').then(setData).catch(() => {}), []);
   useEffect(() => { load(); }, [load]);
 
-  const rubro = (l: Lead) => meta.rubros.find((r) => r.id === l.rubro)?.label || l.rubro || '';
-  const c = data?.counts || {};
-  const waiting = (c.contactado || 0) + (c.respondio || 0) + (c.interesado || 0);
+  const counts = data?.counts || {};
+  const total = Object.values(counts).reduce((sum, value) => sum + (value || 0), 0);
+  const inConversation = CONVERSATION.reduce((sum, status) => sum + (counts[status] || 0), 0);
+  const working = counts.trabajando || 0;
+  const filtered = useMemo(() => (data?.leads || []).filter((lead) => {
+    if (filter === 'conversation') return Boolean(lead.status && CONVERSATION.includes(lead.status));
+    if (filter === 'working') return lead.status === 'trabajando';
+    return true;
+  }), [data, filter]);
+
+  const rubro = (lead: Lead) => meta.rubros.find((item) => item.id === lead.rubro)?.label || lead.rubro || 'Sin rubro';
 
   return (
     <div className="clientes">
-      <button className="btn primary block lg" onClick={onSearch}>
-        <Search size={19} />Buscar clientes nuevos
-      </button>
-      {data && data.reachable > 0 && (
-        <button className="btn block" style={{ marginTop: 10 }} onClick={() => onList('enviar')}>
-          <Send size={17} />Escribirles a {data.reachable} {data.reachable === 1 ? 'negocio nuevo' : 'negocios nuevos'}
+      <header className="clientes-head">
+        <div>
+          <h1>Clientes</h1>
+          <p>{COUNTER.format(inConversation)} en conversación activa y {COUNTER.format(working)} clientes actuales.</p>
+        </div>
+        <button className="btn primary clientes-search" onClick={onSearch}>
+          <Search size={16} />Buscar nuevos clientes
         </button>
-      )}
+      </header>
 
-      <section className="steps">
-        <h2>Para hacer</h2>
-        <div className="list">
-          <Count label="Nuevos sin escribir" n={c.nuevo} onClick={() => onList('nuevo')} />
-          <Count label="Volver a escribir hoy" n={data?.due} urgent onClick={() => onList('seguimiento')} />
-          <Count label="Esperando respuesta" n={waiting} onClick={() => onList('contactado')} />
+      <nav className="clientes-filters" aria-label="Filtrar clientes">
+        <button aria-pressed={filter === 'conversation'} onClick={() => setFilter('conversation')}>
+          En conversación <span>{COUNTER.format(inConversation)}</span>
+        </button>
+        <button aria-pressed={filter === 'working'} onClick={() => setFilter('working')}>
+          Programando <span>{COUNTER.format(working)}</span>
+        </button>
+        <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
+          Todos <span>{COUNTER.format(total)}</span>
+        </button>
+      </nav>
+
+      <section className="clientes-table-wrap" aria-label="Lista de clientes">
+        <div className="clientes-table-scroll">
+          <table className="clientes-table">
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Estado</th>
+                <th>Rubro y zona</th>
+                <th>Último contacto</th>
+                <th><span className="sr-only">Acción</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((lead) => {
+                const status = lead.status || 'nuevo';
+                return (
+                  <tr key={lead.id || `${lead.name}-${lead.source_id}`}>
+                    <td>
+                      <strong className="cliente-name">{lead.name}</strong>
+                      <small className="cliente-sub">{lead.contacted_via ? `Contacto por ${lead.contacted_via}` : lead.source}</small>
+                    </td>
+                    <td><span className={`cliente-state st-${status}`}>{STATUS_ONE[status]}</span></td>
+                    <td>
+                      <span className="cliente-detail">{rubro(lead)}</span>
+                      <small className="cliente-sub">{lead.city || 'Zona sin especificar'}</small>
+                    </td>
+                    <td className="cliente-last">{contactLabel(lead.contacted_at)}</td>
+                    <td className="cliente-action">
+                      <button onClick={() => setOpen(lead)}>Abrir ficha <ArrowUpRight size={13} /></button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr><td className="clientes-empty" colSpan={5}>
+                  <strong>{filter === 'working' ? 'Todavía no hay clientes actuales' : filter === 'conversation' ? 'Todavía no hay conversaciones activas' : 'Todavía no hay clientes guardados'}</strong>
+                  <span>Buscá nuevos clientes para agregarlos a Dyzen.</span>
+                  <button onClick={onSearch}><Search size={14} />Buscar nuevos clientes</button>
+                </td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
       </section>
-
-      <section className="steps">
-        <h2>Clientes actuales</h2>
-        {data?.trabajando.length ? (
-          <div className="list">
-            {data.trabajando.map((l) => (
-              <Row key={l.id} lead={l} sub={[rubro(l), l.city].filter(Boolean).join(' · ') || 'Trabajando'} onOpen={setOpen} />
-            ))}
-          </div>
-        ) : (
-          <p className="hint">Cuando arranques un trabajo, abrí la ficha del negocio y marcalo como <strong>Cliente actual</strong>. Así no vuelve a aparecer en las búsquedas.</p>
-        )}
-      </section>
-
-      <section className="steps">
-        <div className="steps-head">
-          <h2>Últimos contactados</h2>
-          {waiting > 0 && <button className="btn ghost sm" onClick={() => onList('contactado')}>Ver todos</button>}
-        </div>
-        {data?.recientes.length ? (
-          <div className="list">
-            {data.recientes.map((l) => (
-              <Row
-                key={l.id}
-                lead={l}
-                sub={`${STATUS_ONE[l.status || 'contactado']} · le escribiste ${relativeDay(l.contacted_at)}${l.contacted_via ? ` por ${l.contacted_via}` : ''}`}
-                onOpen={setOpen}
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="hint">Todavía no le escribiste a nadie. Los negocios a los que les escribas desde Dyzen aparecen acá.</p>
-        )}
-      </section>
-
-      {data?.terminados.length ? (
-        <section className="steps">
-          <div className="steps-head">
-            <h2>Trabajos terminados</h2>
-            <button className="btn ghost sm" onClick={() => onList('cerrado')}>Ver todos</button>
-          </div>
-          <div className="list">
-            {data.terminados.map((l) => (
-              <Row key={l.id} lead={l} sub={[rubro(l), l.city].filter(Boolean).join(' · ')} onOpen={setOpen} />
-            ))}
-          </div>
-        </section>
-      ) : null}
 
       <LeadSheet
         lead={open}
         meta={meta}
         notify={notify}
         onClose={() => setOpen(null)}
-        onChange={(l) => { setOpen(l); load(); }}
+        onChange={(lead) => { setOpen(lead); load(); }}
         onDelete={() => { setOpen(null); load(); }}
       />
     </div>
   );
 }
 
-function Count({ label, n, urgent, onClick }: { label: string; n?: number; urgent?: boolean; onClick: () => void }) {
-  return (
-    <button className="row two" onClick={onClick}>
-      <span className="name">{label}</span>
-      <span className="count">
-        {urgent && n ? <span className="badge">{n}</span> : <span className="n">{n || 0}</span>}
-        <ChevronRight size={18} color="var(--text-subtle)" />
-      </span>
-    </button>
-  );
-}
-
-function Row({ lead, sub, onOpen }: { lead: Lead; sub: string; onOpen: (l: Lead) => void }) {
-  return (
-    <button className="row two" onClick={() => onOpen(lead)}>
-      <span>
-        <span className="name">{lead.name}</span>
-        <span className="sub">{sub}</span>
-      </span>
-      <ChevronRight size={18} color="var(--text-subtle)" />
-    </button>
-  );
+function contactLabel(value?: string | null) {
+  if (!value) return 'Sin contacto';
+  const time = value.match(/(\d{2}:\d{2})/g)?.[0];
+  const relative = relativeDay(value);
+  return `${relative ? relative[0].toUpperCase() + relative.slice(1) : 'Contactado'}${time ? `, ${time}` : ''}`;
 }

@@ -216,14 +216,13 @@ export default function Dashboard({ meta, notify, onOpen, onList, onDue }: Props
             key={kpi.label}
             style={{ '--ring-c': kpi.color, '--delay': `${index * 55}ms` } as CSSProperties}
           >
-            <div className="kpi-ring" style={{ '--p': kpi.ring } as CSSProperties} aria-hidden="true">
-              <span>{COUNTER.format(kpi.value)}</span>
-            </div>
-            <div className="kpi-meta">
+            <div className="kpi-top">
               <span className="kpi-label">{kpi.label}</span>
               <strong className="kpi-pct">{kpi.ring}%</strong>
-              <span className="kpi-sub">{kpi.sub}</span>
             </div>
+            <strong className="kpi-value">{COUNTER.format(kpi.value)}</strong>
+            <span className="kpi-sub">{kpi.sub}</span>
+            <span className="kpi-track" aria-hidden="true"><i style={{ width: `${kpi.ring}%` }} /></span>
           </article>
         ))}
       </section>
