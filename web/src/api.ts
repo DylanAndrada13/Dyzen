@@ -29,6 +29,8 @@ export type Lead = {
   draft_at?: string | null;
   draft_error?: string | null;
   last_post_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export const AI_NAME: Record<string, string> = { local: 'la IA de tu compu', chatgpt: 'ChatGPT', claude: 'Claude' };

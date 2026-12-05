@@ -1,5 +1,6 @@
 @import '../../design/palette.css';
 @import './inicio.css';
+@import './dashboard.css';
 
 :root {
   /* Brand red comes from the D logo; the lily reds stay for depth. */

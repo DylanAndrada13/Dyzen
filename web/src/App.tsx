@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, Search, Users, MessageSquareText, Briefcase } from 'lucide-react';
-import { api, ApiError, setPc, setLocal, type Meta } from './api';
+import { api, ApiError, setPc, setLocal, type Meta, type Status } from './api';
+import { useMedia } from './useMedia';
+import type { Route } from './nav';
+import Logo from './views/Logo';
 import Vincular from './views/Vincular';
 import Inicio from './views/Inicio';
-import Logo from './views/Logo';
+import Shell from './views/Shell';
+import Dashboard from './views/Dashboard';
 import Clientes from './views/Clientes';
 import Buscar from './views/Buscar';
 import Prospectos from './views/Prospectos';
@@ -13,8 +17,7 @@ import Fotos from './views/Fotos';
 import Codigo from './views/Codigo';
 import Conexion from './views/Conexion';
 
-type Tab = 'clientes' | 'buscar' | 'prospectos' | 'mensajes';
-type Route = 'inicio' | 'fotos' | 'codigo' | 'conexion' | Tab;
+type ListFilter = Status | 'seguimiento' | 'enviar';
 
 const TITLES: Record<Exclude<Route, 'inicio'>, string> = { clientes: 'Clientes', buscar: 'Buscar clientes nuevos', prospectos: 'Prospectos', mensajes: 'Mensajes', fotos: 'Fotos', codigo: 'Código', conexion: 'Conexión' };
 const isRoute = (v: string): v is Route => v === 'inicio' || v in TITLES;
@@ -40,11 +43,13 @@ function transition(update: () => void) {
 export default function App() {
   const [route, setRoute] = useState<Route>(() => routeFromHash() || 'inicio');
   const [opened, setOpened] = useState(0); // remounts Código when a notification opens another conversation
+  const [listKey, setListKey] = useState(0); // reopens Prospectos on the requested filter
   const [meta, setMeta] = useState<Meta | null>(null);
   const [link, setLink] = useState<'ok' | 'vincular' | 'sin-pc' | null>(null);
   const [due, setDue] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const desktop = useMedia('(min-width: 1024px)');
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -68,11 +73,67 @@ export default function App() {
     return () => { removeEventListener('hashchange', onHash); navigator.serviceWorker?.removeEventListener('message', onSw); };
   }, []);
 
+  const openList = useCallback((f: ListFilter) => {
+    sessionStorage.setItem('dyzen:prospectos-filtro', f);
+    setListKey((n) => n + 1);
+    go('prospectos');
+  }, [go]);
+
+  const openFollowups = useCallback(() => openList('seguimiento'), [openList]);
+
   if (link === 'vincular') return <Vincular onDone={() => { loadMeta(); notify('Celular vinculado'); }} />;
+
+  const toastEl = <div className={`toast${toast ? ' show' : ''}`} role="status" aria-live="polite">{toast}</div>;
+
+  if (desktop) {
+    const noMeta = link === null ? (
+      <div className="empty">
+        <h2>Conectando con la compu</h2>
+        <p>Buscando a Dyzen en esta compu…</p>
+      </div>
+    ) : (
+      <div className="empty">
+        <h2>No llego a tu compu</h2>
+        <p>Fijate que la compu esté prendida y con Dyzen abierto. Después recargá.</p>
+      </div>
+    );
+    const page = route === 'inicio' ? (
+      meta ? <Dashboard meta={meta} notify={notify} onOpen={go} onList={openList} onDue={setDue} /> : noMeta
+    ) : route === 'clientes' ? (
+      meta ? <Clientes meta={meta} notify={notify} onSearch={() => go('buscar')} onList={openList} /> : noMeta
+    ) : route === 'buscar' ? (
+      meta ? <Buscar meta={meta} notify={notify} onOpenProspectos={() => go('prospectos')} /> : noMeta
+    ) : route === 'prospectos' ? (
+      meta ? <Prospectos key={listKey} meta={meta} notify={notify} onDue={setDue} /> : noMeta
+    ) : route === 'mensajes' ? (
+      meta ? <Mensajes meta={meta} notify={notify} onSettings={loadMeta} /> : noMeta
+    ) : route === 'fotos' ? (
+      <Fotos notify={notify} />
+    ) : route === 'codigo' ? (
+      <Codigo key={opened} notify={notify} />
+    ) : (
+      <Conexion notify={notify} />
+    );
+
+    return (
+      <Shell
+        route={route}
+        meta={meta}
+        link={link}
+        due={due}
+        notify={notify}
+        onOpen={go}
+        onFollowups={openFollowups}
+        toast={toastEl}
+      >
+        {page}
+      </Shell>
+    );
+  }
+
   if (route === 'inicio') return <Inicio onOpen={go} />;
   const soloView = route === 'fotos' ? <Fotos notify={notify} /> : route === 'codigo' ? <Codigo key={opened} notify={notify} /> : route === 'conexion' ? <Conexion notify={notify} /> : null;
 
-  const toastEl = <div className={`toast${toast ? ' show' : ''}`} role="status" aria-live="polite">{toast}</div>;
   const header = (
     <header className="top">
       <button className="back" onClick={() => go('inicio')} aria-label="Volver al inicio">
@@ -106,12 +167,12 @@ export default function App() {
             meta={meta}
             notify={notify}
             onSearch={() => go('buscar')}
-            onList={(f) => { sessionStorage.setItem('dyzen:prospectos-filtro', f); go('prospectos'); }}
+            onList={openList}
           />
         ) : route === 'buscar' ? (
           <Buscar meta={meta} notify={notify} onOpenProspectos={() => go('prospectos')} />
         ) : route === 'prospectos' ? (
-          <Prospectos meta={meta} notify={notify} onDue={setDue} />
+          <Prospectos key={listKey} meta={meta} notify={notify} onDue={setDue} />
         ) : (
           <Mensajes meta={meta} notify={notify} onSettings={loadMeta} />
         )}

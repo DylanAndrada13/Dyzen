@@ -16,6 +16,12 @@ export function ContactTags({ lead }: { lead: Lead }) {
   return <>{tags.map((t) => <span key={t.text} className={`tag ${t.tone}`}>{t.text}</span>)}</>;
 }
 
+/** Two initials for avatars, ignoring emoji and punctuation. */
+export function initials(name?: string | null) {
+  const words = String(name || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  return `${words[0]?.[0] || '?'}${words[1]?.[0] || ''}`.toUpperCase();
+}
+
 export function relativeDay(date?: string | null) {
   if (!date) return null;
   const d = new Date(`${date.slice(0, 10)}T00:00:00`);
