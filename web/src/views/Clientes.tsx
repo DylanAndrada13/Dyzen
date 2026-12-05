@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ArrowUpRight, Search } from 'lucide-react';
 import { api, STATUS_ONE, type Lead, type Meta, type Status } from '../api';
 import { relativeDay } from './shared';
 import LeadSheet from './LeadSheet';
 
-type LeadsResponse = { leads: Lead[]; counts: Partial<Record<Status, number>>; due: number };
+type LeadsResponse = { leads: Lead[]; total: number; hasMore: boolean; counts: Partial<Record<Status, number>>; due: number };
 type Filter = 'conversation' | 'working' | 'all';
 
 type Props = {
@@ -22,18 +22,28 @@ export default function Clientes({ meta, notify, onSearch }: Props) {
   const [open, setOpen] = useState<Lead | null>(null);
   const [filter, setFilter] = useState<Filter>('conversation');
 
-  const load = useCallback(() => api<LeadsResponse>('/leads').then(setData).catch(() => {}), []);
+  const [more, setMore] = useState(false);
+  // Each filter asks the database for its own rows, 30 at a time.
+  const url = useCallback((offset: number) => {
+    const status = filter === 'conversation' ? `&status=${CONVERSATION.join(',')}` : filter === 'working' ? '&status=trabajando' : '';
+    return `/leads?limit=30&offset=${offset}${status}`;
+  }, [filter]);
+  const load = useCallback(() => api<LeadsResponse>(url(0)).then(setData).catch(() => {}), [url]);
+  async function loadMore() {
+    if (!data) return;
+    setMore(true);
+    try {
+      const d = await api<LeadsResponse>(url(data.leads.length));
+      setData({ ...d, leads: [...data.leads, ...d.leads.filter((l) => !data.leads.some((x) => x.id === l.id))] });
+    } finally { setMore(false); }
+  }
   useEffect(() => { load(); }, [load]);
 
   const counts = data?.counts || {};
   const total = Object.values(counts).reduce((sum, value) => sum + (value || 0), 0);
   const inConversation = CONVERSATION.reduce((sum, status) => sum + (counts[status] || 0), 0);
   const working = counts.trabajando || 0;
-  const filtered = useMemo(() => (data?.leads || []).filter((lead) => {
-    if (filter === 'conversation') return Boolean(lead.status && CONVERSATION.includes(lead.status));
-    if (filter === 'working') return lead.status === 'trabajando';
-    return true;
-  }), [data, filter]);
+  const filtered = data?.leads || [];
 
   const rubro = (lead: Lead) => meta.rubros.find((item) => item.id === lead.rubro)?.label || lead.rubro || 'Sin rubro';
 
@@ -104,6 +114,11 @@ export default function Clientes({ meta, notify, onSearch }: Props) {
             </tbody>
           </table>
         </div>
+        {data?.hasMore && (
+          <button className="btn block" style={{ marginTop: 12 }} onClick={loadMore} disabled={more}>
+            {more ? 'Cargando…' : `Cargar más (${data.total - data.leads.length} restantes)`}
+          </button>
+        )}
       </section>
 
       <LeadSheet

@@ -3,18 +3,41 @@
 @import './dashboard.css';
 
 :root {
-  /* Brand red comes from the D logo; the lily reds stay for depth. */
-  --red: #ff1f42;
-  --red-solid: #d4142f;
-  --red-hover: #e81a37;
-  --bg: #070505;
-  --panel: #100c0b;
-  --panel-2: #181312;
-  --line: #262120;
-  --line-2: #3a3332;
-  --fg: #f2eeee;
-  --fg-2: #aaa3a2;
-  --fg-3: #77706f;
+  /* Primitive color tokens */
+  --d-ink: #05050a;
+  --d-surface: #0c0a13;
+  --d-raised: #141020;
+  --d-violet: #35254d;
+  --d-violet-bright: #7651a8;
+  --d-pink: #ff2fc5;
+  --d-cyan: #24def2;
+  --d-lime: #82f64c;
+  --d-lavender: #cdb8ff;
+  --d-text: #f7f2ff;
+  --d-muted: #c0b3d1;
+  --d-subtle: #9585a7;
+  /* Semantic aliases */
+  --color-background: var(--d-ink);
+  --color-surface: var(--d-surface);
+  --color-surface-raised: var(--d-raised);
+  --color-border: var(--d-violet);
+  --color-primary: var(--d-pink);
+  --color-secondary: var(--d-cyan);
+  --color-positive: var(--d-lime);
+  --color-foreground: var(--d-text);
+  --color-muted: var(--d-muted);
+  /* Existing app tokens mapped to the disco theme */
+  --red: var(--color-primary);
+  --red-solid: #ec24b5;
+  --red-hover: #ff70d8;
+  --bg: var(--color-background);
+  --panel: var(--color-surface);
+  --panel-2: var(--color-surface-raised);
+  --line: var(--color-border);
+  --line-2: var(--d-violet-bright);
+  --fg: var(--color-foreground);
+  --fg-2: var(--color-muted);
+  --fg-3: var(--d-subtle);
   --font-ui: 'Manrope Variable', system-ui, sans-serif;
   --font-display: 'Tektur', 'Segoe UI', sans-serif;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -28,7 +51,22 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 html, body { overscroll-behavior: none; }
 body {
   margin: 0;
-  background: var(--bg);
+  background:
+    radial-gradient(circle at 11% 14%, rgba(255, 47, 197, 0.42) 0 2px, rgba(255, 47, 197, 0.14) 8px, transparent 23px),
+    radial-gradient(circle at 27% 79%, rgba(149, 58, 255, 0.48) 0 3px, rgba(149, 58, 255, 0.16) 10px, transparent 27px),
+    radial-gradient(circle at 49% 31%, rgba(36, 222, 242, 0.42) 0 2px, rgba(36, 222, 242, 0.14) 9px, transparent 25px),
+    radial-gradient(circle at 72% 17%, rgba(255, 179, 56, 0.46) 0 2px, rgba(255, 179, 56, 0.13) 10px, transparent 25px),
+    radial-gradient(circle at 87% 71%, rgba(89, 72, 255, 0.48) 0 3px, rgba(89, 72, 255, 0.16) 11px, transparent 29px),
+    radial-gradient(circle at 62% 91%, rgba(255, 47, 197, 0.35) 0 2px, rgba(255, 47, 197, 0.12) 10px, transparent 26px),
+    radial-gradient(42px 38px at 18% 47%, rgba(255, 47, 197, 0.2), transparent 100%),
+    radial-gradient(34px 30px at 33% 12%, rgba(153, 74, 255, 0.25), transparent 100%),
+    radial-gradient(38px 34px at 42% 61%, rgba(36, 222, 242, 0.18), transparent 100%),
+    radial-gradient(30px 28px at 55% 84%, rgba(255, 179, 56, 0.2), transparent 100%),
+    radial-gradient(46px 40px at 74% 55%, rgba(89, 72, 255, 0.2), transparent 100%),
+    radial-gradient(34px 30px at 92% 33%, rgba(255, 47, 197, 0.24), transparent 100%),
+    linear-gradient(rgba(5, 5, 10, 0.9), rgba(5, 5, 10, 0.93)),
+    url('/media/panel-bg.jpg') center / cover fixed,
+    var(--bg);
   color: var(--fg);
   font: 15px/1.5 var(--font-ui);
   -webkit-font-smoothing: antialiased;
@@ -55,7 +93,7 @@ input, select, textarea {
   transition: border-color 160ms var(--ease-out);
 }
 input::placeholder, textarea::placeholder { color: var(--fg-3); }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--fg-3); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px rgba(255, 47, 197, 0.12); }
 textarea { resize: vertical; min-height: 140px; line-height: 1.55; }
 
 /* ------------------------------------------------------------------ view transitions */
@@ -65,7 +103,18 @@ textarea { resize: vertical; min-height: 140px; line-height: 1.55; }
 @keyframes vt-in { from { opacity: 0; transform: scale(0.985); filter: blur(4px); } }
 
 /* ------------------------------------------------------------------ shell */
-.app { min-height: 100dvh; padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px)); }
+.app { position: relative; isolation: isolate; min-height: 100dvh; padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px)); }
+.app-background-video {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 44%;
+  opacity: .2;
+  pointer-events: none;
+}
 
 .top {
   position: sticky; top: 0; z-index: 5;
@@ -144,7 +193,7 @@ textarea { resize: vertical; min-height: 140px; line-height: 1.55; }
   transition: transform 140ms var(--ease-out), background-color 160ms, color 160ms, border-color 160ms;
 }
 .chip:active { transform: scale(0.96); }
-.chip[aria-pressed='true'] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.chip[aria-pressed='true'] { background: rgba(255, 47, 197, 0.16); border-color: var(--red); color: var(--fg); }
 .chip .n { font-variant-numeric: tabular-nums; opacity: 0.6; }
 
 .btn {
@@ -204,9 +253,9 @@ textarea { resize: vertical; min-height: 140px; line-height: 1.55; }
 .row.saved .name { color: var(--fg-2); }
 
 .tag { display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--panel-2); color: var(--fg-2); }
-.tag.ok { color: #7fd4a8; background: rgba(111, 175, 142, 0.12); }
-.tag.warn { color: #e8b866; background: rgba(224, 166, 74, 0.12); }
-.tag.red { color: #ff8a96; background: rgba(255, 31, 66, 0.12); }
+.tag.ok { color: #9cff70; background: rgba(130, 246, 76, 0.12); }
+.tag.warn { color: #ffd574; background: rgba(255, 195, 79, 0.12); }
+.tag.red { color: #ff6cda; background: rgba(255, 47, 197, 0.12); }
 
 .check {
   width: 24px; height: 24px; border-radius: 7px; border: 1.5px solid var(--fg-3);
@@ -365,8 +414,8 @@ textarea { resize: vertical; min-height: 140px; line-height: 1.55; }
 .pick {
   position: relative; display: grid; justify-items: center; gap: 6px; text-align: center;
   padding: 40px 20px 34px; border-radius: 20px; cursor: pointer;
-  background: radial-gradient(120% 90% at 50% 0%, rgba(212, 20, 47, 0.16), transparent 70%), var(--panel);
-  border: 1px solid rgba(255, 31, 66, 0.28);
+  background: radial-gradient(120% 90% at 50% 0%, rgba(255, 47, 197, 0.16), transparent 70%), var(--panel);
+  border: 1px solid rgba(255, 47, 197, 0.32);
   color: var(--fg); user-select: none; -webkit-user-select: none;
   transition: transform 160ms var(--ease-out), border-color 200ms var(--ease-out);
 }
@@ -510,3 +559,7 @@ textarea.prompt { min-height: 116px; font-size: 16px; }
 .draft-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .draft-offer > span { color: var(--fg-2); font-size: 13px; margin-right: 2px; }
 .draft-offer .chip:disabled { opacity: 0.45; }
+
+/* Prospectos: filters that go to the database */
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.filters select { min-height: 44px; font-size: 14px; }

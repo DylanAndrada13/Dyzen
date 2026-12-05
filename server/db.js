@@ -39,6 +39,12 @@ CREATE TABLE IF NOT EXISTS leads (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS leads_status ON leads(status);
+CREATE INDEX IF NOT EXISTS leads_status_updated ON leads(status, updated_at);
+CREATE INDEX IF NOT EXISTS leads_followup ON leads(followup_at);
+CREATE INDEX IF NOT EXISTS leads_contacted ON leads(contacted_at);
+CREATE INDEX IF NOT EXISTS leads_instagram ON leads(instagram);
+CREATE INDEX IF NOT EXISTS leads_tiktok ON leads(tiktok);
+CREATE INDEX IF NOT EXISTS leads_whatsapp ON leads(whatsapp);
 CREATE TABLE IF NOT EXISTS templates (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,

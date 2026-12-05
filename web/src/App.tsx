@@ -16,6 +16,7 @@ import Mensajes from './views/Mensajes';
 import Fotos from './views/Fotos';
 import Codigo from './views/Codigo';
 import Conexion from './views/Conexion';
+import PinterestBackground from './views/PinterestBackground';
 
 type ListFilter = Status | 'seguimiento' | 'enviar';
 
@@ -63,7 +64,7 @@ export default function App() {
     .then((m) => { setPc(m.pc); setLocal(m.local); setMeta(m); setLink('ok'); })
     .catch((e) => { setMeta(null); setLink(e instanceof ApiError && e.status === 401 ? 'vincular' : 'sin-pc'); }), []);
   useEffect(() => { loadMeta(); }, [loadMeta]);
-  useEffect(() => { api<{ due: number }>('/leads?status=contactado').then((d) => setDue(d.due)).catch(() => {}); }, []);
+  useEffect(() => { api<{ due: number }>('/leads?status=contactado&limit=1').then((d) => setDue(d.due)).catch(() => {}); }, []);
   useEffect(() => { if (location.hash.slice(1) !== route) history.replaceState(null, '', `#${route}`); }, [route]);
   useEffect(() => {
     const onHash = () => { const r = routeFromHash(); if (r) { setRoute(r); setOpened((n) => n + 1); } };
@@ -148,6 +149,7 @@ export default function App() {
   if (soloView) {
     return (
       <div className={`app solo ${route}`}>
+        <PinterestBackground className="app-background-video" />
         {header}
         <main className="page">{soloView}</main>
         {toastEl}
@@ -157,6 +159,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <PinterestBackground className="app-background-video" />
       {header}
 
       <main className="page">

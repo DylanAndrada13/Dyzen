@@ -1,51 +1,46 @@
-/* ==========================================================================
-   Dyzen — Paleta "Higanbana" (luna, niebla y lirios rojos)
-   Fuente: ilustración de referencia (samurái en silueta, torii, luna llena,
-   niebla gris y lirios araña rojos).
-   (ext) = color extraído de la imagen · (der) = derivado para UI
-   ========================================================================== */
+/* Dyzen — luces de club noventero: tinta negra, neón y destellos de color. */
 :root {
-  /* --- Fondos y superficies (tinta / niebla) --- */
-  --bg-void:        #040404; /* (ext) negro de la silueta */
-  --bg-base:        #110C0B; /* (ext) negro cálido — fondo de la app */
-  --surface-1:      #1A1615; /* (der) tarjetas / paneles */
-  --surface-2:      #262322; /* (ext) elevado / hover de paneles */
-  --border:         #353232; /* (ext) bordes sutiles */
-  --border-strong:  #4C4C4C; /* (ext) */
+  /* --- Fondos y superficies --- */
+  --bg-void:        #05050A;
+  --bg-base:        #090711;
+  --surface-1:      #0C0A13;
+  --surface-2:      #141020;
+  --border:         #35254D;
+  --border-strong:  #7651A8;
 
-  /* --- Neutros de niebla --- */
-  --mist-700:       #434242; /* (ext) cielo con niebla */
-  --mist-500:       #5F5D5D; /* (ext) */
-  --mist-400:       #696868; /* (ext) */
-  --mist-200:       #C0BFBF; /* (ext) halo de la luna */
-  --moon:           #E6E6E6; /* (ext) luna */
-  --moon-bright:    #F0F0F0; /* (ext) */
+  /* --- Neutros --- */
+  --mist-700:       #554B62;
+  --mist-500:       #766A87;
+  --mist-400:       #9585A7;
+  --mist-200:       #C0B3D1;
+  --moon:           #F7F2FF;
+  --moon-bright:    #FFFFFF;
 
-  /* --- Marca: rojo higanbana --- */
-  --primary:        #BE2828; /* (ext) rojo de los lirios — acción principal */
-  --primary-hover:  #D63A2E; /* (der) */
-  --primary-press:  #9E1E1E; /* (der) */
-  --primary-deep:   #651B1B; /* (ext) rojo en sombra */
-  --blood:          #5A0A0A; /* (ext) rojo más profundo */
-  --ember:          #E66450; /* (ext) brasas / pétalos iluminados — foco, glow */
+  /* --- Neones --- */
+  --primary:        #FF2FC5;
+  --primary-hover:  #FF70D8;
+  --primary-press:  #D915A5;
+  --primary-deep:   #5B1C68;
+  --blood:          #250A2E;
+  --ember:          #24DEF2;
 
   /* --- Texto --- */
-  --text:           #F0F0F0; /* (ext) blanco luna */
-  --text-muted:     #A8A6A6; /* (der) */
-  --text-subtle:    #6E6C6C; /* (der) */
+  --text:           #F7F2FF;
+  --text-muted:     #C0B3D1;
+  --text-subtle:    #9585A7;
   --text-on-primary:#FFFFFF;
 
-  /* --- Semánticos (sobrios, para no competir con el rojo) --- */
-  --success:        #6FAF8E; /* (der) jade apagado */
-  --warning:        #E0A64A; /* (der) ámbar de linterna */
-  --danger:         #FF5A47; /* (der) más brillante que primary para distinguirse */
-  --info:           #C0BFBF; /* = mist-200 */
+  /* --- Semánticos --- */
+  --success:        #82F64C;
+  --warning:        #FFC34F;
+  --danger:         #FF62B6;
+  --info:            #24DEF2;
 
-  /* --- Degradados y glow --- */
-  --gradient-hero:  linear-gradient(180deg, #434242 0%, #110C0B 60%, #651B1B 100%);
-  --gradient-moon:  radial-gradient(circle at 50% 50%, #F0F0F0 0%, #C0BFBF 45%, #434242 100%);
-  --gradient-night: radial-gradient(120% 80% at 70% 0%, #434242 0%, #1A1615 45%, #040404 100%);
-  --glow-primary:   0 0 28px rgba(190, 40, 40, 0.55);
-  --glow-ember:     0 0 22px rgba(230, 100, 80, 0.45);
-  --glow-moon:      0 0 40px rgba(240, 240, 240, 0.25);
+  /* --- Luces ambientales --- */
+  --gradient-hero:  linear-gradient(180deg, #35254D 0%, #090711 58%, #250A2E 100%);
+  --gradient-moon:  radial-gradient(circle at 50% 50%, #FFFFFF 0%, #C0B3D1 45%, #554B62 100%);
+  --gradient-night: radial-gradient(120% 80% at 70% 0%, #35254D 0%, #0C0A13 45%, #05050A 100%);
+  --glow-primary:   0 0 28px rgba(255, 47, 197, 0.42);
+  --glow-ember:     0 0 22px rgba(36, 222, 242, 0.36);
+  --glow-moon:      0 0 40px rgba(205, 184, 255, 0.24);
 }

@@ -8,6 +8,7 @@ import { ROUTE_LABEL, type Route } from '../nav';
 import { initials } from './shared';
 import Logo from './Logo';
 import LeadSheet from './LeadSheet';
+import PinterestBackground from './PinterestBackground';
 
 type Props = {
   route: Route;
@@ -37,7 +38,7 @@ function NavItem({ active, icon, label, badge, onClick }: {
   );
 }
 
-/** The desktop chrome: Sunset Coral sidebar, top bar and the active section. */
+/** The desktop chrome: neon sidebar, top bar and the active section. */
 export default function Shell({ route, meta, link, due, notify, onOpen, onFollowups, children, toast }: Props) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Lead[] | null>(null);
@@ -64,7 +65,7 @@ export default function Shell({ route, meta, link, due, notify, onOpen, onFollow
     let alive = true;
     setSearching(true);
     const timer = window.setTimeout(() => {
-      api<{ leads: Lead[] }>(`/leads?q=${encodeURIComponent(text)}`)
+      api<{ leads: Lead[] }>(`/leads?q=${encodeURIComponent(text)}&limit=6`)
         .then((d) => { if (alive) setResults(d.leads.slice(0, 6)); })
         .catch(() => { if (alive) setResults([]); })
         .finally(() => { if (alive) setSearching(false); });
@@ -84,6 +85,7 @@ export default function Shell({ route, meta, link, due, notify, onOpen, onFollow
 
   return (
     <div className="shell">
+      <PinterestBackground className="disco-video" />
       <aside className="side">
         <button className="side-brand" onClick={() => onOpen('inicio')} aria-label="Ir al panel">
           <Logo className="side-logo" title="" />

@@ -75,6 +75,46 @@ const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((err) => 
   res.status(err.code === 'NO_KEY' ? 412 : 500).json({ error: err.message, code: err.code });
 });
 
+// Serve the linked Pinterest HLS pin through the Dyzen origin. Pinterest's
+// video CDN does not allow the app's origin in CORS, so hls.js cannot fetch it
+// directly. Keep the upstream host and pin fixed to avoid an open proxy.
+const PINTEREST_HLS_BASE = 'https://v1.pinimg.com/videos/iht/hls/8c/27/93/';
+const PINTEREST_VIDEO_HASH = '8c27933fd5b78e208d4a386f5587835f';
+const PINTEREST_VIDEO_FILE = new RegExp(`^${PINTEREST_VIDEO_HASH}(?:_[a-z0-9]+)?\\.(?:m3u8|cmfv|cmfa)$`);
+app.get('/api/media/pinterest/:file', wrap(async (req, res) => {
+  const file = String(req.params.file || '');
+  if (!PINTEREST_VIDEO_FILE.test(file)) return res.status(404).end();
+  const headers = {};
+  if (req.headers.range) headers.Range = req.headers.range;
+  const upstream = await fetch(new URL(file, PINTEREST_HLS_BASE), { headers });
+  if (!upstream.ok) return res.status(upstream.status).end();
+  res.status(upstream.status);
+  for (const name of ['content-type', 'content-range', 'accept-ranges']) {
+    const value = upstream.headers.get(name);
+    if (value) res.setHeader(name, value);
+  }
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  if (file.endsWith('.m3u8')) {
+    const manifest = await upstream.text();
+    const rewrite = (name) => `/api/media/pinterest/${encodeURIComponent(name)}`;
+    const localizeUri = (_match, uri) => {
+      const name = uri.split('/').pop();
+      return PINTEREST_VIDEO_FILE.test(name) ? `URI="${rewrite(name)}"` : `URI="${uri}"`;
+    };
+    const body = manifest
+      .replace(/URI="([^"]+)"/g, localizeUri)
+      .split('\n')
+      .map((line) => {
+        const name = line.trim();
+        return PINTEREST_VIDEO_FILE.test(name) ? rewrite(name) : line;
+      })
+      .join('\n');
+    return res.type('application/vnd.apple.mpegurl').send(body);
+  }
+  const data = Buffer.from(await upstream.arrayBuffer());
+  return res.send(data);
+}));
+
 /** The Home Screen app trades the code the PC shows for the pairing key. */
 app.post('/api/vincular', (req, res) => {
   const r = redeemPairCode(req.body?.codigo);
@@ -105,8 +145,11 @@ app.post('/api/search', wrap(async (req, res) => {
   else if (fuente === 'osm') result = await searchOsm(args);
   else return res.status(400).json({ error: 'Fuente desconocida.' });
 
-  const known = new Set(db.prepare('SELECT source_id FROM leads').all().map((r) => r.source_id));
-  const knownIg = new Set(db.prepare('SELECT instagram FROM leads WHERE instagram IS NOT NULL').all().map((r) => r.instagram));
+  // Only the ones in this page of results, not the whole table.
+  const ids = result.leads.map((l) => l.source_id).filter(Boolean);
+  const igs = result.leads.map((l) => l.instagram).filter(Boolean);
+  const known = new Set(ids.length ? db.prepare(`SELECT source_id FROM leads WHERE source_id IN (${ids.map(() => '?').join(',')})`).all(...ids).map((r) => r.source_id) : []);
+  const knownIg = new Set(igs.length ? db.prepare(`SELECT instagram FROM leads WHERE instagram IN (${igs.map(() => '?').join(',')})`).all(...igs).map((r) => r.instagram) : []);
   let leads = result.leads.map((l) => ({ ...l, saved: known.has(l.source_id) || (l.instagram && knownIg.has(l.instagram)) }));
   const total = leads.length;
   if (soloSinWeb) leads = leads.filter((l) => l.website_kind !== 'real');
@@ -170,17 +213,45 @@ app.post('/api/leads/from-link', (req, res) => {
   res.json({ lead: db.prepare('SELECT * FROM leads WHERE id = ?').get(r.lastInsertRowid) });
 });
 
+/**
+ * Leads, one page at a time and filtered in the database (never the whole table).
+ * ?status=a,b  ?q=text  ?rubro=  ?red=instagram|tiktok|facebook|google|osm|manual
+ * ?contacto=whatsapp|instagram|alguno  ?seguimiento=1 (due to write again)
+ * ?vista=agenda (only what the dashboard draws: recent activity and follow-ups)
+ * ?limit= (default 30, max 100)  ?offset=
+ */
+const LIVE = "('contactado','respondio','interesado')";
 app.get('/api/leads', (req, res) => {
-  const { status, q } = req.query;
+  const { q, rubro, red, contacto, seguimiento, vista } = req.query;
   const where = [];
   const params = [];
-  if (status && STATUSES.includes(status)) { where.push('status = ?'); params.push(status); }
-  if (q) { where.push('(name LIKE ? OR city LIKE ? OR instagram LIKE ? OR notes LIKE ?)'); params.push(...Array(4).fill(`%${q}%`)); }
-  const leads = db.prepare(`SELECT * FROM leads ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-    ORDER BY CASE WHEN followup_at IS NOT NULL AND followup_at <= date('now') THEN 0 ELSE 1 END, updated_at DESC LIMIT 500`).all(...params);
+  const statuses = String(req.query.status || '').split(',').filter((x) => STATUSES.includes(x));
+  if (statuses.length) { where.push(`status IN (${statuses.map(() => '?').join(',')})`); params.push(...statuses); }
+  if (q && String(q).trim()) {
+    const like = `%${String(q).trim()}%`;
+    where.push('(name LIKE ? OR city LIKE ? OR instagram LIKE ? OR tiktok LIKE ? OR notes LIKE ?)');
+    params.push(like, like, like, like, like);
+  }
+  if (rubro) { where.push('rubro = ?'); params.push(String(rubro)); }
+  if (red) { where.push('source = ?'); params.push(String(red)); }
+  if (contacto === 'whatsapp') where.push('whatsapp IS NOT NULL');
+  else if (contacto === 'instagram') where.push('instagram IS NOT NULL');
+  else if (contacto === 'alguno') where.push('(whatsapp IS NOT NULL OR instagram IS NOT NULL)');
+  if (seguimiento) where.push(`followup_at IS NOT NULL AND followup_at <= date('now') AND status IN ${LIVE}`);
+  if (vista === 'agenda') {
+    where.push(`((followup_at BETWEEN date('now','-30 days') AND date('now','+30 days') AND status IN ${LIVE})
+      OR contacted_at >= date('now','-14 days') OR created_at >= date('now','-14 days'))`);
+  }
+  const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const limit = vista === 'agenda' ? 500 : Math.min(Math.max(Number(req.query.limit) || 30, 1), 100);
+  const offset = Math.max(Number(req.query.offset) || 0, 0);
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM leads ${cond}`).get(...params).n;
+  const order = contacto ? "CASE WHEN whatsapp IS NOT NULL THEN 0 ELSE 1 END, id DESC"
+    : "CASE WHEN followup_at IS NOT NULL AND followup_at <= date('now') THEN 0 ELSE 1 END, updated_at DESC";
+  const leads = db.prepare(`SELECT * FROM leads ${cond} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...params, limit, offset);
   const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) AS n FROM leads GROUP BY status').all().map((r) => [r.status, r.n]));
-  const due = db.prepare("SELECT COUNT(*) AS n FROM leads WHERE followup_at IS NOT NULL AND followup_at <= date('now') AND status IN ('contactado','respondio','interesado')").get().n;
-  res.json({ leads, counts, due });
+  const due = db.prepare(`SELECT COUNT(*) AS n FROM leads WHERE followup_at IS NOT NULL AND followup_at <= date('now') AND status IN ${LIVE}`).get().n;
+  res.json({ leads, total, hasMore: offset + leads.length < total, counts, due });
 });
 
 /** The Clientes home: what to do now, current clients and the latest contacted. */
@@ -188,7 +259,7 @@ app.get('/api/resumen', (req, res) => {
   const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) AS n FROM leads GROUP BY status').all().map((r) => [r.status, r.n]));
   const due = db.prepare("SELECT COUNT(*) AS n FROM leads WHERE followup_at IS NOT NULL AND followup_at <= date('now') AND status IN ('contactado','respondio','interesado')").get().n;
   const reachable = db.prepare("SELECT COUNT(*) AS n FROM leads WHERE status = 'nuevo' AND (whatsapp IS NOT NULL OR instagram IS NOT NULL)").get().n;
-  const trabajando = db.prepare("SELECT * FROM leads WHERE status = 'trabajando' ORDER BY updated_at DESC").all();
+  const trabajando = db.prepare("SELECT * FROM leads WHERE status = 'trabajando' ORDER BY updated_at DESC LIMIT 20").all();
   const recientes = db.prepare("SELECT * FROM leads WHERE contacted_at IS NOT NULL AND status NOT IN ('trabajando','cerrado','descartado') ORDER BY contacted_at DESC LIMIT 6").all();
   const terminados = db.prepare("SELECT * FROM leads WHERE status = 'cerrado' ORDER BY updated_at DESC LIMIT 6").all();
   res.json({ counts, due, reachable, trabajando, recientes, terminados });

@@ -5,7 +5,8 @@ import { ContactTags, relativeDay } from './shared';
 import LeadSheet from './LeadSheet';
 import Enviar from './Enviar';
 
-type ListResponse = { leads: Lead[]; counts: Partial<Record<Status, number>>; due: number };
+type ListResponse = { leads: Lead[]; total: number; hasMore: boolean; counts: Partial<Record<Status, number>>; due: number };
+const PAGE = 30;
 
 export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify: (m: string) => void; onDue: (n: number) => void }) {
   // The Clientes home can open this list on a given state.
@@ -14,7 +15,12 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
     return f && f !== 'enviar' ? (f as Status | 'seguimiento') : 'nuevo';
   });
   const [q, setQ] = useState('');
+  const [red, setRed] = useState('');
+  const [contacto, setContacto] = useState('');
+  const [rubro, setRubro] = useState('');
   const [data, setData] = useState<ListResponse | null>(null);
+  const [more, setMore] = useState(false);
+  const [reachableTotal, setReachableTotal] = useState(0);
   const [open, setOpen] = useState<Lead | null>(null);
   // "Escribirles" on the Clientes home opens the sending queue straight away.
   const [sending, setSending] = useState(() => {
@@ -23,27 +29,44 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
     return go;
   });
 
-  const load = useCallback(async () => {
-    const params = new URLSearchParams();
-    if (status !== 'seguimiento') params.set('status', status);
+  // Filters go to the database; the list arrives 30 at a time.
+  const query = useCallback((offset: number) => {
+    const params = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
+    if (status === 'seguimiento') params.set('seguimiento', '1');
+    else params.set('status', status);
     if (q.trim()) params.set('q', q.trim());
-    const d = await api<ListResponse>(`/leads?${params}`);
-    if (status === 'seguimiento') {
-      const today = new Date().toISOString().slice(0, 10);
-      d.leads = d.leads.filter((l) => l.followup_at && l.followup_at <= today && ['contactado', 'respondio', 'interesado'].includes(l.status!));
-    }
+    if (red) params.set('red', red);
+    if (contacto) params.set('contacto', contacto);
+    if (rubro) params.set('rubro', rubro);
+    return api<ListResponse>(`/leads?${params}`);
+  }, [status, q, red, contacto, rubro]);
+
+  const load = useCallback(async () => {
+    const d = await query(0);
     setData(d);
     onDue(d.due);
-  }, [status, q, onDue]);
+    // How many new ones can be written to, counted in the database (not just this page).
+    api<ListResponse>('/leads?status=nuevo&contacto=alguno&limit=1').then((r) => setReachableTotal(r.total)).catch(() => {});
+  }, [query, onDue]);
 
-  useEffect(() => { const t = setTimeout(() => { load().catch(() => setData({ leads: [], counts: {}, due: 0 })); }, q ? 200 : 0); return () => clearTimeout(t); }, [load, q]);
+  async function loadMore() {
+    if (!data) return;
+    setMore(true);
+    try {
+      const d = await query(data.leads.length);
+      setData({ ...d, leads: [...data.leads, ...d.leads.filter((l) => !data.leads.some((x) => x.id === l.id))] });
+    } finally { setMore(false); }
+  }
+
+  useEffect(() => { const t = setTimeout(() => { load().catch(() => setData({ leads: [], total: 0, hasMore: false, counts: {}, due: 0 })); }, q ? 250 : 0); return () => clearTimeout(t); }, [load, q]);
 
   const rubroLabel = (id: string | null) => meta.rubros.find((r) => r.id === id)?.label || id || '';
   const filters: (Status | 'seguimiento')[] = ['nuevo', 'seguimiento', 'contactado', 'respondio', 'interesado', 'trabajando', 'cerrado', 'descartado'];
 
   if (sending) return <Enviar meta={meta} notify={notify} onClose={() => { setSending(false); load(); }} />;
 
-  const reachable = status === 'nuevo' && !q.trim() ? (data?.leads || []).filter((l) => l.whatsapp || l.instagram).length : 0;
+  const reachable = status === 'nuevo' && !q.trim() && !red && !contacto && !rubro ? reachableTotal : 0;
+  const filtering = Boolean(q.trim() || red || contacto || rubro);
 
   return (
     <>
@@ -64,6 +87,38 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nombre, ciudad o @usuario" enterKeyHint="search" />
       </label>
 
+      <div className="filters">
+        <label className="select">
+          <span className="sr-only">Red</span>
+          <select value={red} onChange={(e) => setRed(e.target.value)} aria-label="Filtrar por red">
+            <option value="">Todas las redes</option>
+            <option value="instagram">Instagram</option>
+            <option value="tiktok">TikTok</option>
+            <option value="facebook">Facebook</option>
+            <option value="google">Google Maps</option>
+            <option value="manual">Agregados a mano</option>
+          </select>
+        </label>
+        <label className="select">
+          <span className="sr-only">Contacto</span>
+          <select value={contacto} onChange={(e) => setContacto(e.target.value)} aria-label="Filtrar por contacto">
+            <option value="">Cualquier contacto</option>
+            <option value="whatsapp">Con WhatsApp</option>
+            <option value="instagram">Con Instagram</option>
+            <option value="alguno">WhatsApp o Instagram</option>
+          </select>
+        </label>
+        <label className="select">
+          <span className="sr-only">Rubro</span>
+          <select value={rubro} onChange={(e) => setRubro(e.target.value)} aria-label="Filtrar por rubro">
+            <option value="">Todos los rubros</option>
+            {meta.rubros.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          </select>
+        </label>
+      </div>
+
+      {data && filtering && <p className="hint" style={{ margin: '0 2px 12px' }}>{data.total} {data.total === 1 ? 'resultado' : 'resultados'}</p>}
+
       {reachable > 0 && (
         <button className="btn primary block" style={{ marginBottom: 14 }} onClick={() => setSending(true)}>
           <Send size={18} />Escribirles a {reachable} por WhatsApp o Instagram
@@ -71,7 +126,7 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
       )}
 
       {!data ? null : data.leads.length === 0 ? (
-        <Empty status={status} searching={Boolean(q.trim())} />
+        <Empty status={status} searching={filtering} />
       ) : (
         <div className="list">
           {data.leads.map((l) => (
@@ -90,6 +145,11 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
           ))}
         </div>
       )}
+      {data?.hasMore && (
+        <button className="btn block" style={{ marginTop: 12 }} onClick={loadMore} disabled={more}>
+          {more ? 'Cargando…' : `Cargar más (${data.total - data.leads.length} restantes)`}
+        </button>
+      )}
 
       <LeadSheet
         lead={open}
@@ -104,7 +164,7 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
 }
 
 function Empty({ status, searching }: { status: string; searching: boolean }) {
-  if (searching) return <div className="empty"><h2>Nada con ese nombre</h2><p>Probá con otra parte del nombre o con la ciudad.</p></div>;
+  if (searching) return <div className="empty"><h2>No hay resultados</h2><p>Probá con otra parte del nombre o sacá algún filtro.</p></div>;
   const copy: Record<string, [string, string]> = {
     nuevo: ['Todavía no guardaste prospectos', 'Andá a Buscar, elegí un rubro y una ciudad, y guardá los negocios que te sirvan.'],
     seguimiento: ['Nadie esperando respuesta hoy', 'Cuando le escribís a alguien, Dyzen te lo recuerda a los 3 días.'],

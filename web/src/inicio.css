@@ -13,16 +13,16 @@
    ========================================================================== */
 
 .inicio {
-  --red: #ff1f42;
-  --red-solid: #d4142f;
-  --ink: #050303;
+  --red: #ff2fc5;
+  --red-solid: #ec24b5;
+  --ink: #05050a;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-draw: cubic-bezier(0.65, 0, 0.35, 1);
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: var(--ink);
-  color: #f2eeee;
+  background: url('/media/panel-bg.jpg') center / cover no-repeat, var(--ink);
+  color: #f7f2ff;
   isolation: isolate;
 }
 
@@ -33,10 +33,22 @@
   height: 100%;
   object-fit: cover;
   object-position: 50% 52%;
-  opacity: 0.62;
+  opacity: 0.3;
   transform: scale(1);
   animation: video-in 1600ms var(--ease-out) both;
   z-index: -2;
+}
+
+.inicio-pin-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 44%;
+  opacity: .24;
+  pointer-events: none;
+  z-index: -3;
 }
 
 /* Darkens top and bottom so the brand and buttons read over the eye. */
@@ -45,7 +57,11 @@
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(180deg, rgba(5, 3, 3, 0.88) 0%, rgba(5, 3, 3, 0.2) 34%, rgba(5, 3, 3, 0.15) 52%, rgba(5, 3, 3, 0.9) 82%, var(--ink) 100%);
+    radial-gradient(circle at 13% 18%, rgba(255, 47, 197, 0.52) 0 2px, rgba(255, 47, 197, 0.16) 9px, transparent 26px),
+    radial-gradient(circle at 31% 73%, rgba(149, 58, 255, 0.58) 0 3px, rgba(149, 58, 255, 0.18) 12px, transparent 30px),
+    radial-gradient(circle at 72% 19%, rgba(36, 222, 242, 0.5) 0 2px, rgba(36, 222, 242, 0.15) 11px, transparent 28px),
+    radial-gradient(circle at 86% 79%, rgba(255, 179, 56, 0.5) 0 2px, rgba(255, 179, 56, 0.16) 12px, transparent 29px),
+    linear-gradient(180deg, rgba(5, 5, 10, 0.82) 0%, rgba(5, 5, 10, 0.38) 34%, rgba(5, 5, 10, 0.42) 52%, rgba(5, 5, 10, 0.86) 82%, var(--ink) 100%);
 }
 
 .inicio-stage {
@@ -118,11 +134,11 @@
   gap: 10px;
   min-height: 56px;
   border-radius: 14px;
-  border: 1px solid rgba(242, 238, 238, 0.14);
-  background: rgba(16, 10, 10, 0.72);
+  border: 1px solid rgba(118, 81, 168, 0.52);
+  background: rgba(10, 8, 17, 0.82);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
   backdrop-filter: blur(14px) saturate(1.2);
-  color: #f2eeee;
+  color: #f7f2ff;
   font: 650 16px/1 'Manrope Variable', system-ui, sans-serif;
   letter-spacing: 0.01em;
   touch-action: manipulation;
@@ -152,7 +168,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .act:not(:disabled):hover { border-color: rgba(242, 238, 238, 0.32); background-color: rgba(30, 20, 20, 0.8); }
-  .act-main:hover { background-color: #e81a37 !important; border-color: #e81a37 !important; }
+  .act-main:hover { background-color: #ff70d8 !important; border-color: #ff70d8 !important; }
 }
 .act:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 
@@ -190,8 +206,8 @@
 }
 @keyframes logo-flash {
   0% { filter: brightness(1); }
-  30% { filter: brightness(1.9) drop-shadow(0 6px 18px rgba(255, 31, 66, 0.55)); }
-  100% { filter: brightness(1) drop-shadow(0 4px 12px rgba(255, 31, 66, 0.25)); }
+  30% { filter: brightness(1.9) drop-shadow(0 6px 18px rgba(255, 47, 197, 0.55)); }
+  100% { filter: brightness(1) drop-shadow(0 4px 12px rgba(255, 47, 197, 0.25)); }
 }
 @keyframes letter {
   from { opacity: 0; transform: translateY(32%); filter: blur(8px); clip-path: inset(0 0 100% 0); }

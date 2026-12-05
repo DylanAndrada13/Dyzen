@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Users, Images, TerminalSquare, Smartphone } from 'lucide-react';
 import Logo from './Logo';
+import PinterestBackground from './PinterestBackground';
 
 type Props = { onOpen: (section: 'clientes' | 'fotos' | 'codigo' | 'conexion') => void };
 
@@ -21,6 +22,7 @@ export default function Inicio({ onOpen }: Props) {
 
   return (
     <div className={`inicio${still ? ' is-still' : ''}`} onPointerDown={() => setSkipped(true)}>
+      <PinterestBackground className="inicio-pin-video" />
       <video
         ref={video}
         className="inicio-video"

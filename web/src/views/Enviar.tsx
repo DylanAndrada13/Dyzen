@@ -24,11 +24,8 @@ export default function Enviar({ meta, notify, onClose }: Props) {
   const inflight = useRef(new Map<number, Promise<Lead>>());
 
   useEffect(() => {
-    api<{ leads: Lead[] }>('/leads?status=nuevo').then(({ leads }) => {
-      const reachable = leads.filter((l) => l.whatsapp || l.instagram);
-      reachable.sort((a, b) => Number(Boolean(b.whatsapp)) - Number(Boolean(a.whatsapp)));
-      setQueue(reachable);
-    });
+    // WhatsApp first, filtered in the database; 50 at a time is plenty for one sitting.
+    api<{ leads: Lead[] }>('/leads?status=nuevo&contacto=alguno&limit=50').then(({ leads }) => setQueue(leads));
   }, []);
 
   /** The lead with its draft, asking the AI once if it has none. */

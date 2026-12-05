@@ -41,12 +41,12 @@ type Props = {
 
 const LIVE: Status[] = ['contactado', 'respondio', 'interesado'];
 const FUNNEL: { id: Status; label: string; color: string }[] = [
-  { id: 'nuevo', label: 'Nuevos', color: '#ff7059' },
-  { id: 'contactado', label: 'Contactados', color: '#ff8a5f' },
-  { id: 'respondio', label: 'Respondieron', color: '#ffa95e' },
-  { id: 'interesado', label: 'Interesados', color: '#ffc46e' },
-  { id: 'trabajando', label: 'Clientes actuales', color: '#ff4f6d' },
-  { id: 'cerrado', label: 'Trabajos terminados', color: '#b98b7d' },
+  { id: 'nuevo', label: 'Nuevos', color: '#ff2fc5' },
+  { id: 'contactado', label: 'Contactados', color: '#c55cff' },
+  { id: 'respondio', label: 'Respondieron', color: '#24def2' },
+  { id: 'interesado', label: 'Interesados', color: '#ffc34f' },
+  { id: 'trabajando', label: 'Clientes actuales', color: '#82f64c' },
+  { id: 'cerrado', label: 'Trabajos terminados', color: '#9585a7' },
 ];
 const AGENT_LABEL: Record<string, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
 const COUNTER = new Intl.NumberFormat('es-AR');
@@ -90,7 +90,7 @@ export default function Dashboard({ meta, notify, onOpen, onList, onDue }: Props
   const load = useCallback(async () => {
     const [r, l, f, c, d] = await Promise.allSettled([
       api<Resumen>('/resumen'),
-      api<LeadsResponse>('/leads'),
+      api<LeadsResponse>('/leads?vista=agenda'), // only recent activity and follow-ups
       api<FotosInfo>('/fotos'),
       api<CodeHome>('/codigo'),
       api<Drafts>('/borradores'),
