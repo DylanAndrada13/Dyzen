@@ -30,8 +30,10 @@
   grid-template-columns: var(--side-w) minmax(0, 1fr);
   color: var(--fg);
   background:
-    radial-gradient(1100px 680px at 92% -8%, rgba(255, 106, 82, 0.17), transparent 62%),
-    radial-gradient(900px 700px at 0% 108%, rgba(255, 79, 109, 0.12), transparent 58%),
+    linear-gradient(95deg, rgba(19, 8, 6, 0.94) 0%, rgba(19, 8, 6, 0.88) 30%, rgba(19, 8, 6, 0.62) 62%, rgba(19, 8, 6, 0.32) 100%),
+    radial-gradient(1100px 680px at 92% -8%, rgba(255, 106, 82, 0.14), transparent 62%),
+    radial-gradient(900px 700px at 0% 108%, rgba(255, 79, 109, 0.1), transparent 58%),
+    url('/media/panel-bg.jpg') right center / cover no-repeat,
     linear-gradient(150deg, #1b0b08 0%, #130705 55%, #190907 100%);
   background-attachment: fixed;
 }
