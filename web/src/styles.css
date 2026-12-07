@@ -389,6 +389,10 @@ textarea { resize: vertical; min-height: 140px; line-height: 1.55; }
 @keyframes word-in { from { opacity: 0; transform: scale(0.94); } }
 .chips.suggest { margin-top: 2px; }
 .chips.suggest .chip { min-height: 34px; padding: 0 12px 0 9px; font-size: 13.5px; color: var(--fg-3); }
+.chips.suggest .chip[aria-pressed='true'] { color: var(--fg); }
+.rubros-toggle { min-height: 44px; margin-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
+.rubros-all { display: grid; gap: 16px; }
+.rubro-group h4 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; color: var(--fg-3); text-transform: uppercase; }
 
 .segmented.multi button[aria-pressed='true'] { color: var(--fg); background: var(--panel-2); }
 .segmented.multi button[aria-pressed='false'] { text-decoration: line-through; text-decoration-color: var(--fg-3); }

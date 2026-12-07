@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, getSettings } from './db.js';
-import { RUBROS, PROVINCIAS, CIUDADES, rubroById } from './rubros.js';
+import { RUBROS, GRUPOS, PROVINCIAS, CIUDADES, rubroById } from './rubros.js';
 import { searchSocial, searchGooglePlaces, searchOsm, manualSearchLinks } from './sources.js';
 import { startJob, getJob, stopJob, startReview, reviewStatus } from './finder.js';
 import { refreshCandidates } from './candidatos.js';
@@ -134,7 +134,8 @@ app.post('/api/vincular', (req, res) => {
 
 app.get('/api/meta', (req, res) => {
   res.json({
-    rubros: RUBROS.map(({ id, label }) => ({ id, label })),
+    rubros: RUBROS.map(({ id, label, q, grupo }) => ({ id, label, q, grupo })),
+    grupos: GRUPOS,
     lugares: [...new Set([...CIUDADES, ...PROVINCIAS])],
     statuses: STATUSES,
     keys: { brave: Boolean(process.env.BRAVE_API_KEY), google: Boolean(process.env.GOOGLE_PLACES_KEY) },

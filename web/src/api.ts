@@ -43,7 +43,8 @@ export const AI_NAME: Record<string, string> = { local: 'la IA de tu compu', cha
 export type Status = 'nuevo' | 'contactado' | 'respondio' | 'interesado' | 'trabajando' | 'cerrado' | 'descartado';
 
 export type Meta = {
-  rubros: { id: string; label: string }[];
+  rubros: { id: string; label: string; q: string; grupo: string }[];
+  grupos: { id: string; label: string }[];
   lugares: string[];
   statuses: Status[];
   keys: { brave: boolean; google: boolean };

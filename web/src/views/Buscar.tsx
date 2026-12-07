@@ -33,7 +33,8 @@ type Cuentas = Record<Red, boolean> & { loginOpen: boolean };
 
 const STORE = 'dyzen:busqueda';
 
-export default function Buscar({ notify, onOpenProspectos }: { meta: Meta; notify: (m: string) => void; onOpenProspectos: () => void }) {
+export default function Buscar({ meta, notify, onOpenProspectos }: { meta: Meta; notify: (m: string) => void; onOpenProspectos: () => void }) {
+  const [todos, setTodos] = useState(false);
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
   const [words, setWords] = useState<string[]>(saved.words || ['perfumería', 'sillones', 'muebles']);
   const [draft, setDraft] = useState('');
@@ -119,6 +120,42 @@ export default function Buscar({ notify, onOpenProspectos }: { meta: Meta; notif
             <button key={s} className="chip" onClick={() => addWord(s)}><Plus size={14} />{s}</button>
           ))}
         </div>
+        {meta.grupos?.length > 0 && (
+          <>
+            <button className="more-btn rubros-toggle" aria-expanded={todos} onClick={() => setTodos(!todos)}>
+              <span>Ver todos los rubros <span className="muted">{meta.rubros.length}</span></span>
+              <ChevronDown size={18} className="chev" aria-hidden="true" />
+            </button>
+            <div className="collapse" data-open={todos}>
+              <div className="rubros-all">
+                {meta.grupos.map((g) => {
+                  const items = meta.rubros.filter((r) => r.grupo === g.id);
+                  if (!items.length) return null;
+                  return (
+                    <div key={g.id} className="rubro-group">
+                      <h4>{g.label}</h4>
+                      <div className="chips wrap suggest">
+                        {items.map((r) => {
+                          const on = words.includes(r.q.toLowerCase());
+                          return (
+                            <button key={r.id} className="chip" aria-pressed={on} title={`Busca “${r.q}”`}
+                              onClick={() => {
+                                if (on) return setWords(words.filter((w) => w !== r.q.toLowerCase()));
+                                if (words.length >= 15) return notify('Ya tenés 15 palabras: sacá alguna para sumar otra.');
+                                addWord(r.q);
+                              }}>
+                              {on ? <X size={14} /> : <Plus size={14} />}{r.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
       <label className="field">

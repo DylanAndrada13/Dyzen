@@ -114,7 +114,13 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
           <span className="sr-only">Rubro</span>
           <select value={rubro} onChange={(e) => setRubro(e.target.value)} aria-label="Filtrar por rubro">
             <option value="">Todos los rubros</option>
-            {meta.rubros.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+            {meta.grupos?.length
+              ? meta.grupos.map((g) => (
+                <optgroup key={g.id} label={g.label.split(' · ')[0]}>
+                  {meta.rubros.filter((r) => r.grupo === g.id).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+                </optgroup>
+              ))
+              : meta.rubros.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
           </select>
         </label>
       </div>
