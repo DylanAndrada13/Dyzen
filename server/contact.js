@@ -10,6 +10,8 @@ const SOCIAL_HOSTS = [
   'x.com', 'twitter.com', 't.co', 'youtube.com', 'youtu.be', 'pinterest.com', 'pin.it', 'threads.net', 'threads.com',
   'snapchat.com', 'linkedin.com', 'lnkd.in', 't.me', 'telegram.me', 'twitch.tv', 'kwai.com', 'spotify.com',
   'soundcloud.com', 'maps.app.goo.gl', 'goo.gl', 'g.page', 'g.co', 'maps.google.com',
+  // maps and payment links say where or how to pay, not that there's a website
+  'bing.com', 'waze.com', 'maps.apple.com', 'mpago.la', 'mpago.li', 'link.mercadopago.com.ar',
 ];
 const MAIL_HOSTS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'yahoo.com.ar', 'live.com', 'icloud.com', 'hotmail.com.ar'];
 
@@ -35,7 +37,7 @@ export function websiteKind(url) {
 }
 
 const TLD = 'com|net|org|ar|ai|io|co|me|app|bio|link|ee|ly|to|site|store|shop|online|tienda|page|xyz|info|biz|dev|studio|design|art|lat|uy|cl|mx|es|us|club|pro|tv|web|website|blog|digital|agency|beauty|cafe|market|top';
-const LINK_RE = new RegExp(`(?:https?:\\/\\/)?(?:www\\.)?(?:[a-z0-9-]+\\.)+(?:${TLD})(?![a-z0-9-])(?:\\/[^\\s·,;)"'<>]*)?`, 'gi');
+const LINK_RE = new RegExp(`(?:https?:\\/\\/)?(?:www\\.)?(?:[a-z0-9-]+\\.)+(?:${TLD})(?![a-z0-9-]|\\.[a-z])(?:\\/[^\\s·,;)"'<>]*)?`, 'gi');
 
 /** Every web address written in free text (a bio, a card), without email addresses. */
 export function linksInText(text) {
@@ -46,6 +48,16 @@ export function linksInText(text) {
     out.push(m[0].replace(/[.)]+$/, ''));
   }
   return out;
+}
+
+/**
+ * Does a bio or card say the business already sells or shows itself on a site of
+ * its own? ("Tienda web ⬇", "Página web", "Comprá online", Tiendanube, Mercado Libre…)
+ * Facebook's page category "Sitio web de…" counts too.
+ */
+export function mentionsWebsite(text) {
+  const t = String(text || '').normalize('NFKC');
+  return /\b(tienda|p[aá]gina|sitio|shop|store)\s*(web|online|virtual|oficial)\b|\bnuestra\s+(web|p[aá]gina|tienda online)\b|\b(compr[aá]|ped[ií])\s+(online|en (la|nuestra) web)\b|\bweb\s*(site|oficial)\b|\bsitio web de\b|tiendanube|tienda nube|empretienda|mercado\s*(libre|shops?|l[ií]der)|mercadolibre|shopify|woocommerce|\bwix\b/i.test(t);
 }
 
 const IG_RESERVED = new Set(['p', 'reel', 'reels', 'explore', 'stories', 'accounts', 'tv', 'direct', 'tags']);

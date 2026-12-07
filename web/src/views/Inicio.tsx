@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Users, Images, TerminalSquare, Smartphone } from 'lucide-react';
 import Logo from './Logo';
 import PinterestBackground from './PinterestBackground';
@@ -11,30 +11,14 @@ const PLAYED_KEY = 'dyzen:intro-played';
 export default function Inicio({ onOpen }: Props) {
   const [played] = useState(() => sessionStorage.getItem(PLAYED_KEY) === '1');
   const [skipped, setSkipped] = useState(false);
-  const video = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    sessionStorage.setItem(PLAYED_KEY, '1');
-    video.current?.play().catch(() => {});
-  }, []);
+  useEffect(() => { sessionStorage.setItem(PLAYED_KEY, '1'); }, []);
 
   const still = played || skipped;
 
   return (
     <div className={`inicio${still ? ' is-still' : ''}`} onPointerDown={() => setSkipped(true)}>
+      {/* One background only: the old intro video and picture stacked under it made a mess. */}
       <PinterestBackground className="inicio-pin-video" />
-      <video
-        ref={video}
-        className="inicio-video"
-        src="/media/intro.mp4"
-        poster="/media/intro-poster.jpg"
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="auto"
-        aria-hidden="true"
-      />
       <div className="inicio-veil" aria-hidden="true" />
       <button className="inicio-conexion" onClick={(e) => { e.stopPropagation(); onOpen('conexion'); }} aria-label="Conexión con el celular">
         <Smartphone size={19} strokeWidth={1.8} />

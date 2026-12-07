@@ -25,10 +25,15 @@ export type Lead = {
   saved?: boolean;
   draft?: string | null;
   draft_service?: string | null;
+  draft_offer?: 'sistema' | 'web' | 'auto' | null;
   draft_by?: 'local' | 'chatgpt' | 'claude' | 'editado' | null;
   draft_at?: string | null;
   draft_error?: string | null;
   last_post_at?: string | null;
+  /** Name of the business that replied and this one looks like ("posible candidato"). */
+  candidato?: string | null;
+  candidato_score?: number | null;
+  site_checked_at?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 };

@@ -58,8 +58,6 @@
     radial-gradient(circle at 66% 73%, rgba(36, 222, 242, 0.44) 0 2px, rgba(36, 222, 242, 0.15) 8px, transparent 22px),
     radial-gradient(circle at 79% 27%, rgba(255, 179, 56, 0.5) 0 2px, rgba(255, 179, 56, 0.16) 9px, transparent 23px),
     radial-gradient(circle at 94% 87%, rgba(255, 47, 197, 0.42) 0 2px, rgba(255, 47, 197, 0.14) 8px, transparent 22px),
-    linear-gradient(90deg, rgba(5, 5, 10, 0.94) 0%, rgba(5, 5, 10, 0.89) 42%, rgba(5, 5, 10, 0.87) 100%),
-    url('/media/panel-bg.jpg') right center / cover no-repeat,
     #05050a;
   background-attachment: fixed;
 }
@@ -71,7 +69,7 @@
   height: 100%;
   object-fit: cover;
   object-position: center 44%;
-  opacity: .36;
+  opacity: .22;
   pointer-events: none;
 }
 .shell ::selection { background: rgba(255, 47, 197, 0.78); color: #100613; }

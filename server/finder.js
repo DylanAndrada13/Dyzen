@@ -8,11 +8,13 @@ import { sessions, newPage } from './browser.js';
 import * as native from './networks.js';
 import { countryOf } from './pais.js';
 import { queueDrafts } from './borradores.js';
+import { markCandidate } from './candidatos.js';
 import {
-  websiteKind, linksInText, instagramHandle, tiktokHandle, facebookPage, phoneFromText, mentionsWhatsapp,
+  websiteKind, linksInText, mentionsWebsite, instagramHandle, tiktokHandle, facebookPage, phoneFromText, mentionsWhatsapp,
 } from './contact.js';
 
 try { db.exec('ALTER TABLE leads ADD COLUMN last_post_at TEXT'); } catch { /* already there */ }
+try { db.exec('ALTER TABLE leads ADD COLUMN site_checked_at TEXT'); } catch { /* already there */ }
 
 // Once: link-in-bio pages (beacons.ai, linktr.ee…) and stores now count as a
 // website, also when the address is only written in the bio. New prospects that
@@ -205,7 +207,7 @@ export function readResult(network, result, keyword, lugar) {
 
 // ---------------------------------------------------------------- jobs
 
-const FIELDS = ['source', 'source_id', 'name', 'rubro', 'city', 'phone', 'whatsapp', 'phone_kind', 'instagram', 'facebook', 'tiktok', 'website', 'website_kind', 'profile_url', 'snippet', 'last_post_at'];
+const FIELDS = ['source', 'source_id', 'name', 'rubro', 'city', 'phone', 'whatsapp', 'phone_kind', 'instagram', 'facebook', 'tiktok', 'website', 'website_kind', 'profile_url', 'snippet', 'last_post_at', 'site_checked_at'];
 const ACTIVE_DAYS = 7;
 
 /** Already in Dyzen under another network or source (a client, someone contacted, a discarded one…). */
@@ -266,7 +268,8 @@ function keep(job, lead, seen) {
   if (!lead || seen.has(lead.source_id)) return;
   seen.add(lead.source_id);
   job.seen++;
-  if (lead.website_kind === 'real') { job.withWeb++; return; }
+  // A site in its links, or a bio that says it sells online ("Tienda web ⬇", Tiendanube…).
+  if (lead.website_kind === 'real' || mentionsWebsite(lead.snippet)) { job.withWeb++; return; }
   // Only Argentine businesses. Unclear ones stay; the AI checks them while drafting.
   if (countryOf(lead) === 'otro') { job.abroad++; return; }
   // Only accounts that posted in the last week (or that have no posts at all: out).
@@ -280,6 +283,7 @@ function keep(job, lead, seen) {
   if (!out.changes) { job.duplicates++; return; }
   job.saved++;
   job.found.push({ ...lead, id: Number(out.lastInsertRowid) });
+  markCandidate(Number(out.lastInsertRowid));
   queueDrafts([Number(out.lastInsertRowid)]);
 }
 
@@ -301,7 +305,15 @@ async function run(job) {
             keyword: kw, lugar: city, shouldStop: stop,
             onProgress: (m) => { job.message = m; },
           });
-          for (const l of leads) keep(job, { ...l, rubro: kw, city }, seen);
+          for (const l of leads) {
+            // The search card didn't say (Facebook): open the page and look before saving it.
+            if (l.website_kind === 'unknown' && !seen.has(l.source_id) && !stop()) {
+              job.message = `Revisando si ${l.name} tiene web`;
+              const v = await native.verifySite(l).catch(() => null);
+              if (v) Object.assign(l, v, { site_checked_at: new Date().toISOString() });
+            }
+            keep(job, { ...l, rubro: kw, city }, seen);
+          }
         } catch (err) {
           if (err.code === 'SESSION') logged[net] = false;
           job.lastError = err.message;
@@ -334,4 +346,44 @@ async function run(job) {
 
 function labelOf(net) {
   return { instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook' }[net];
+}
+
+// ---------------------------------------------------------------- website review of saved leads
+
+let review = null;
+export const reviewStatus = () => review && { ...review };
+
+/**
+ * Go over the new businesses already saved and drop the ones that do have a
+ * website: first by what their bio says, then opening the page of those nobody
+ * checked yet (needs the accounts connected). Runs in the background.
+ */
+export function startReview() {
+  if (review?.status === 'running') return reviewStatus();
+  if (current?.status === 'running') return { status: 'busy', message: 'Esperá a que termine la búsqueda.' };
+  review = { status: 'running', total: 0, done: 0, conWeb: 0, message: 'Preparando', startedAt: new Date().toISOString() };
+  (async () => {
+    const drop = db.prepare(`UPDATE leads SET status = 'descartado', website = ?, website_kind = 'real', site_checked_at = datetime('now'),
+      notes = trim(coalesce(notes, '') || char(10) || 'Tiene web: ' || ?), updated_at = datetime('now') WHERE id = ? AND status = 'nuevo'`);
+    const checked = db.prepare("UPDATE leads SET website = coalesce(?, website), website_kind = ?, site_checked_at = datetime('now') WHERE id = ?");
+    const rows = db.prepare("SELECT id, name, source, instagram, tiktok, facebook, website, website_kind, snippet, site_checked_at FROM leads WHERE status = 'nuevo' AND website_kind IS NOT 'real' LIMIT 400").all();
+    review.total = rows.length;
+    let logged = { instagram: false, tiktok: false, facebook: false };
+    try { logged = await sessions(); } catch { /* no browser: only the bios */ }
+    for (const l of rows) {
+      review.message = l.name;
+      if (mentionsWebsite(l.snippet)) { drop.run('Lo dice en su perfil', 'lo dice en su perfil', l.id); review.conWeb++; }
+      // A WhatsApp or Instagram link ('social') can sit next to a website the bio doesn't show: open those too.
+      else if (!l.site_checked_at && ((l.facebook && logged.facebook) || (l.instagram && logged.instagram) || (l.tiktok && logged.tiktok))) {
+        const v = await native.verifySite({ instagram: logged.instagram && l.instagram, tiktok: logged.tiktok && l.tiktok, facebook: logged.facebook && l.facebook }).catch(() => null);
+        if (v?.website_kind === 'real') { drop.run(v.website, v.website, l.id); review.conWeb++; }
+        else if (v) checked.run(v.website, v.website_kind === 'none' ? 'none' : v.website_kind, l.id);
+        await sleep(1500 + Math.random() * 1500);
+      }
+      review.done++;
+    }
+    review.status = 'done';
+    review.message = review.conWeb ? `Saqué ${review.conWeb} que tenían web` : 'Ninguno tenía web';
+  })().catch((e) => { review.status = 'error'; review.message = e.message; });
+  return reviewStatus();
 }

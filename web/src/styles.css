@@ -112,7 +112,7 @@ textarea { resize: vertical; min-height: 140px; line-height: 1.55; }
   height: 100%;
   object-fit: cover;
   object-position: center 44%;
-  opacity: .2;
+  opacity: .16;
   pointer-events: none;
 }
 
@@ -327,6 +327,9 @@ textarea { resize: vertical; min-height: 140px; line-height: 1.55; }
 .send-flow { display: grid; gap: 14px; }
 .send-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-variant-numeric: tabular-nums; }
 .send-head small { font-weight: 500; color: var(--fg-3); font-size: 13px; }
+.send-offer { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.send-offer > span { color: var(--fg-3); font-size: 12px; font-weight: 700; }
+.send-offer .chips { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
 .send-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
 .send-card h2 { margin: 0; font-size: 20px; }
 .send-sub { margin: 4px 0 12px; color: var(--fg-3); font-size: 14px; }
@@ -563,3 +566,8 @@ textarea.prompt { min-height: 116px; font-size: 16px; }
 /* Prospectos: filters that go to the database */
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 12px; }
 .filters select { min-height: 44px; font-size: 14px; }
+
+/* Posible candidato: looks like a business that already replied */
+.tag.cand { background: rgba(255, 47, 197, 0.16); color: #ff8fe0; border-color: rgba(255, 47, 197, 0.45); }
+.candidato-badge { display: inline-block; margin: 6px 0 2px; padding: 4px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 700;
+  background: rgba(255, 47, 197, 0.16); color: #ff8fe0; border: 1px solid rgba(255, 47, 197, 0.45); overflow-wrap: anywhere; }

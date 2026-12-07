@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { AtSign, Check, ExternalLink, MessageCircle, Pencil, RefreshCw, SkipForward, X } from 'lucide-react';
+import { AtSign, Check, Copy, ExternalLink, MessageCircle, Pencil, RefreshCw, SkipForward, X } from 'lucide-react';
 import { api, ApiError, AI_NAME, type Lead, type Meta } from '../api';
 import { copyText } from './shared';
 
 type Props = { meta: Meta; notify: (m: string) => void; onClose: () => void };
 type Channel = 'WhatsApp' | 'Instagram';
+type Oferta = 'sistema' | 'web';
 
-const channelOf = (l: Lead): Channel => (l.whatsapp ? 'WhatsApp' : 'Instagram');
+function formatDraft(text: string, offer: Oferta) {
+  const value = text.replace(/\r\n?/g, '\n').trim();
+  return offer === 'web' ? value.split(/\n+/).map((paragraph) => paragraph.trim()).filter(Boolean).join('\n\n') : value;
+}
 
 /**
  * Write to the new businesses one by one: WhatsApp for those that have it,
@@ -21,7 +25,9 @@ export default function Enviar({ meta, notify, onClose }: Props) {
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(0);
-  const inflight = useRef(new Map<number, Promise<Lead>>());
+  const [started, setStarted] = useState(false);
+  const [oferta, setOferta] = useState<Oferta>(meta.settings.ia_oferta === 'web' ? 'web' : 'sistema');
+  const inflight = useRef(new Map<string, Promise<Lead>>());
 
   useEffect(() => {
     // WhatsApp first, filtered in the database; 50 at a time is plenty for one sitting.
@@ -29,12 +35,13 @@ export default function Enviar({ meta, notify, onClose }: Props) {
   }, []);
 
   /** The lead with its draft, asking the AI once if it has none. */
-  function withDraft(l: Lead, again = false): Promise<Lead> {
-    if (!again && l.draft) return Promise.resolve(l);
+  function withDraft(l: Lead, again = false, selected = oferta): Promise<Lead> {
+    if (!again && l.draft && l.draft_offer === selected) return Promise.resolve(l);
     const id = l.id!;
-    if (!again && inflight.current.has(id)) return inflight.current.get(id)!;
-    const p = api<{ lead: Lead }>(`/borradores/${id}`, { body: {} }).then((d) => d.lead).finally(() => inflight.current.delete(id));
-    inflight.current.set(id, p);
+    const key = `${id}:${selected}`;
+    if (!again && inflight.current.has(key)) return inflight.current.get(key)!;
+    const p = api<{ lead: Lead }>(`/borradores/${id}`, { body: { oferta: selected } }).then((d) => d.lead).finally(() => inflight.current.delete(key));
+    inflight.current.set(key, p);
     return p;
   }
 
@@ -42,25 +49,26 @@ export default function Enviar({ meta, notify, onClose }: Props) {
 
   // Show the current message; meanwhile have the next one written.
   useEffect(() => {
-    if (!lead) return;
+    if (!started || !lead) return;
     let alive = true;
     setEditing(false);
     setError(null);
-    setText(lead.draft || '');
-    if (!lead.draft) {
+    const matchesOffer = lead.draft_offer === oferta;
+    setText(matchesOffer ? formatDraft(lead.draft || '', oferta) : '');
+    if (!lead.draft || !matchesOffer) {
       setWriting(true);
-      withDraft(lead)
-        .then((l) => { if (!alive) return; setText(l.draft || ''); replace(l); })
+      withDraft(lead, false, oferta)
+        .then((l) => { if (!alive) return; setText(formatDraft(l.draft || '', oferta)); replace(l); })
         .catch((e) => alive && setError(e instanceof ApiError ? e.message : 'No se pudo escribir el mensaje.'))
         .finally(() => alive && setWriting(false));
     } else {
       setWriting(false);
     }
     const next = queue?.[idx + 1];
-    if (next && !next.draft) withDraft(next).then(replace).catch(() => {});
+    if (next && (!next.draft || next.draft_offer !== oferta)) withDraft(next, false, oferta).then(replace).catch(() => {});
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lead?.id]);
+  }, [lead?.id, oferta, started]);
 
   function replace(l: Lead) {
     setQueue((q) => q && q.map((x) => (x.id === l.id ? l : x)));
@@ -71,8 +79,8 @@ export default function Enviar({ meta, notify, onClose }: Props) {
     setWriting(true);
     setError(null);
     try {
-      const l = await withDraft(lead, true);
-      setText(l.draft || '');
+      const l = await withDraft(lead, true, oferta);
+      setText(formatDraft(l.draft || '', oferta));
       replace(l);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'No se pudo escribir el mensaje.');
@@ -90,7 +98,7 @@ export default function Enviar({ meta, notify, onClose }: Props) {
 
   async function sentIt(via: Channel) {
     if (!lead) return;
-    if (editing) await saveEdit();
+    if (editing || text.trim() !== (lead.draft || '').trim()) await saveEdit();
     await api(`/leads/${lead.id}/contacted`, { body: { via } });
     setSent((n) => n + 1);
     // Leave a moment for the app switch before the next card shows.
@@ -98,6 +106,35 @@ export default function Enviar({ meta, notify, onClose }: Props) {
   }
 
   if (!queue) return <div className="send-flow"><p className="hint">Buscando a quién escribirle…</p></div>;
+
+  if (!started) {
+    return (
+      <div className="send-flow">
+        <div className="send-head">
+          <span>Preparar mensajes</span>
+          <button className="btn ghost sm" onClick={onClose} aria-label="Terminar"><X size={20} /></button>
+        </div>
+        {queue.length ? (
+          <>
+            <div className="send-offer" role="group" aria-label="Qué servicio ofrecer">
+              <span>¿Qué querés ofrecerles?</span>
+              <div className="chips">
+                <button className="chip" aria-pressed={oferta === 'sistema'} onClick={() => setOferta('sistema')}>Sistema</button>
+                <button className="chip" aria-pressed={oferta === 'web'} onClick={() => setOferta('web')}>Página web</button>
+              </div>
+            </div>
+            <p className="hint">Dyzen prepara cada mensaje con la propuesta que elijas. Vas a poder revisarlo y editarlo antes de abrir el chat.</p>
+            <button className="btn primary block" onClick={() => setStarted(true)}>Empezar con {oferta === 'web' ? 'Página web' : 'Sistema'} · {queue.length} {queue.length === 1 ? 'prospecto' : 'prospectos'}</button>
+          </>
+        ) : (
+          <div className="empty">
+            <h2>No hay nadie para escribir</h2>
+            <p>Los prospectos nuevos que tengan WhatsApp o Instagram van a aparecer acá.</p>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (!lead) {
     return (
@@ -111,8 +148,7 @@ export default function Enviar({ meta, notify, onClose }: Props) {
     );
   }
 
-  const channel = channelOf(lead);
-  const message = text.trim();
+  const message = formatDraft(text, oferta);
   const rubro = meta.rubros.find((r) => r.id === lead.rubro)?.label || lead.rubro;
   const waCount = queue.filter((l) => l.whatsapp).length;
   const by = lead.draft_by === 'editado' ? 'Editado por vos' : lead.draft_by ? `Escrito por ${AI_NAME[lead.draft_by] || lead.draft_by}` : '';
@@ -125,8 +161,21 @@ export default function Enviar({ meta, notify, onClose }: Props) {
       </div>
       <div className="bar" aria-hidden="true"><span style={{ transform: `scaleX(${idx / queue.length})` }} /></div>
 
+      <div className="send-offer" role="group" aria-label="Qué servicio ofrecer">
+        <span>Ofreciendo</span>
+        <div className="chips">
+          <button className="chip" aria-pressed={oferta === 'sistema'} onClick={() => setOferta('sistema')}>Sistema</button>
+          <button className="chip" aria-pressed={oferta === 'web'} onClick={() => setOferta('web')}>Página web</button>
+        </div>
+      </div>
+
       <div className="send-card">
         <h2>{lead.name}</h2>
+        {lead.candidato && (
+          <p className="candidato-badge" title={`Se parece a ${lead.candidato}, que te respondió`}>
+            Posible candidato · parecido a {lead.candidato}
+          </p>
+        )}
         <p className="send-sub">
           {[rubro, lead.city].filter(Boolean).join(' · ')}
           {lead.instagram && <> · @{lead.instagram}</>}
@@ -155,14 +204,15 @@ export default function Enviar({ meta, notify, onClose }: Props) {
       </div>
 
       <div className="actions">
-        {channel === 'WhatsApp' ? (
+        {lead.whatsapp && (
           <a className={`btn primary${!message || writing ? ' disabled' : ''}`} aria-disabled={!message || writing}
             href={`https://wa.me/${lead.whatsapp}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"
             onClick={(e) => { if (!message || writing) { e.preventDefault(); return; } sentIt('WhatsApp'); }}>
             <MessageCircle size={18} />Abrir WhatsApp con el mensaje
           </a>
-        ) : (
-          <a className={`btn primary${!message || writing ? ' disabled' : ''}`} aria-disabled={!message || writing}
+        )}
+        {lead.instagram && (
+          <a className={`btn${!lead.whatsapp ? ' primary' : ''}${!message || writing ? ' disabled' : ''}`} aria-disabled={!message || writing}
             href={`https://ig.me/m/${lead.instagram}`} target="_blank" rel="noreferrer"
             onClick={(e) => {
               if (!message || writing) { e.preventDefault(); return; }
@@ -170,9 +220,12 @@ export default function Enviar({ meta, notify, onClose }: Props) {
               notify('Mensaje copiado. Pegalo en el chat de Instagram.');
               sentIt('Instagram');
             }}>
-            <AtSign size={18} />Copiar y abrir Instagram
+            <AtSign size={18} />Abrir chat de Instagram
           </a>
         )}
+        <button className="btn" disabled={!message || writing} onClick={() => { copyText(message); notify('Texto copiado.'); }}>
+          <Copy size={17} />Copiar texto
+        </button>
         <div className="send-secondary">
           <button className="btn" onClick={() => setIdx((i) => i + 1)}><SkipForward size={16} />Saltear</button>
           {lead.profile_url && <a className="btn" href={lead.profile_url} target="_blank" rel="noreferrer"><ExternalLink size={16} />Ver perfil</a>}

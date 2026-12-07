@@ -21,7 +21,7 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: url('/media/panel-bg.jpg') center / cover no-repeat, var(--ink);
+  background: var(--ink);
   color: #f7f2ff;
   isolation: isolate;
 }
@@ -46,7 +46,7 @@
   height: 100%;
   object-fit: cover;
   object-position: center 44%;
-  opacity: .24;
+  opacity: .42;
   pointer-events: none;
   z-index: -3;
 }

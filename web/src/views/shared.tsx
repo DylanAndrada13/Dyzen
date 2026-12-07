@@ -3,6 +3,7 @@ import type { Lead } from '../api';
 /** Short tags saying how a lead can be reached and whether it has a site. */
 export function ContactTags({ lead }: { lead: Lead }) {
   const tags: { text: string; tone: string }[] = [];
+  if (lead.candidato) tags.push({ text: 'Posible candidato', tone: 'cand' });
   if (lead.whatsapp) tags.push({ text: lead.phone_kind === 'mobile' ? 'WhatsApp' : 'Teléfono', tone: 'ok' });
   else if (lead.mentions_whatsapp) tags.push({ text: 'Menciona WhatsApp', tone: 'warn' });
   if (lead.instagram) tags.push({ text: 'Instagram', tone: 'ok' });

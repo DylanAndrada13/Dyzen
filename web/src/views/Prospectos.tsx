@@ -36,7 +36,8 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
     else params.set('status', status);
     if (q.trim()) params.set('q', q.trim());
     if (red) params.set('red', red);
-    if (contacto) params.set('contacto', contacto);
+    if (contacto === 'candidato') params.set('candidato', '1');
+    else if (contacto) params.set('contacto', contacto);
     if (rubro) params.set('rubro', rubro);
     return api<ListResponse>(`/leads?${params}`);
   }, [status, q, red, contacto, rubro]);
@@ -106,6 +107,7 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
             <option value="whatsapp">Con WhatsApp</option>
             <option value="instagram">Con Instagram</option>
             <option value="alguno">WhatsApp o Instagram</option>
+            <option value="candidato">Posibles candidatos</option>
           </select>
         </label>
         <label className="select">
@@ -118,6 +120,8 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
       </div>
 
       {data && filtering && <p className="hint" style={{ margin: '0 2px 12px' }}>{data.total} {data.total === 1 ? 'resultado' : 'resultados'}</p>}
+
+      {status === 'nuevo' && !filtering && <RevisarWebs notify={notify} onDone={() => load()} />}
 
       {reachable > 0 && (
         <button className="btn primary block" style={{ marginBottom: 14 }} onClick={() => setSending(true)}>
@@ -160,6 +164,32 @@ export default function Prospectos({ meta, notify, onDue }: { meta: Meta; notify
         onDelete={() => { setOpen(null); load(); }}
       />
     </>
+  );
+}
+
+type Review = { status: string; total: number; done: number; conWeb: number; message: string } | null;
+
+/** Opens each saved new business to check for a website, and drops the ones that have one. */
+function RevisarWebs({ notify, onDone }: { notify: (m: string) => void; onDone: () => void }) {
+  const [r, setR] = useState<Review>(null);
+  useEffect(() => {
+    if (r?.status !== 'running') return;
+    const t = setTimeout(() => api<{ review: Review }>('/leads/revisar-webs').then((d) => {
+      setR(d.review);
+      if (d.review?.status !== 'running') { notify(d.review?.message || 'Revisión terminada'); onDone(); }
+    }).catch(() => {}), 3000);
+    return () => clearTimeout(t);
+  }, [r, notify, onDone]);
+  async function start() {
+    const d = await api<{ review: Review }>('/leads/revisar-webs', { body: {} });
+    if (d.review?.status === 'busy') notify(d.review.message);
+    else setR(d.review);
+  }
+  const running = r?.status === 'running';
+  return (
+    <button className="btn block" style={{ marginBottom: 10 }} onClick={start} disabled={running}>
+      {running ? `Revisando webs… ${r!.done} de ${r!.total}${r!.conWeb ? ` · ${r!.conWeb} con web` : ''}` : 'Revisar si tienen web'}
+    </button>
   );
 }
 

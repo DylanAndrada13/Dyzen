@@ -12,7 +12,7 @@ import { agents, cleanEnv } from './codigo.js';
 import { countryOf } from './pais.js';
 import { RUBROS } from './rubros.js';
 
-for (const col of ['draft TEXT', 'draft_service TEXT', 'draft_by TEXT', 'draft_at TEXT', 'draft_error TEXT']) {
+for (const col of ['draft TEXT', 'draft_service TEXT', 'draft_by TEXT', 'draft_at TEXT', 'draft_error TEXT', 'draft_offer TEXT']) {
   try { db.exec(`ALTER TABLE leads ADD COLUMN ${col}`); } catch { /* already there */ }
 }
 
@@ -138,10 +138,20 @@ async function ask(prompt) {
 const MODELO = {
   sistema: `Holaa, ¿cómo andan?
 Estuve viendo su perfil y quiero presentarles una propuesta que podría interesarles.
-Consiste en armarles un sistema para que sus clientes saquen turno online y ustedes tengan menos consultas por WhatsApp, automatizando y agilizando todo lo que hoy hacen a mano. ¿Quieren que les muestre un ejemplo de cómo podría quedar?`,
-  web: `Holaa, ¿cómo andan?
-Estuve viendo su perfil y quiero presentarles una propuesta que podría interesarles.
-Consiste en armarles una página web que los presente, muestre sus servicios y atraiga clientes nuevos, así tienen más visibilidad en internet y les llegan más consultas. ¿Quieren que les muestre un ejemplo de cómo podría quedar?`,
+Consiste en armarles un sistema para gestionar mejor las tareas repetitivas del negocio y automatizar procesos que hoy hacen a mano, ahorrando tiempo y trabajo. ¿Quieren que les muestre un ejemplo de cómo podría quedar?`,
+  web: `Buenas, ¿cómo están?
+
+Quería acercarles una propuesta que les podría interesar.
+
+La idea sería crear un sitio donde sus clientes puedan conocer la peluquería, explorar el catálogo de servicios y precios, y reservar sus turnos directamente desde la web, sin necesidad de comunicarse por mensaje.
+
+Además, tendría un sistema de cuentas para clientes, donde podrían consultar sus reservas y acceder a una tarjetita digital, acumulando sellos por cada visita para conseguir descuentos, beneficios y servicios gratuitos.
+
+También contarían con un panel privado para administrar las reservas, los horarios, los servicios, las fotografías y los sellos de cada cliente.
+
+La idea es que la peluquería tenga una presencia online profesional, facilite la organización del negocio y, al mismo tiempo, incentive a los clientes a volver.
+
+Si les interesa, puedo prepararles una propuesta visual para que vean cómo podría quedar.`,
 };
 export const OFERTAS = ['sistema', 'web', 'auto'];
 
@@ -166,12 +176,12 @@ function describe(l) {
   };
 }
 
-const SERVICIO_SISTEMA = `Elegí el sistema que más le sirve según lo que hace y lo que dice su bio. Si trabajan con turnos o reservas (peluquerías, barberías, uñas, estética, consultorios, entrenadores, tatuadores, canchas, clases), es el sistema de turnos online del modelo. Si venden productos, es un catálogo online con pedidos por WhatsApp o una tienda online con Mercado Pago. Si es gastronomía, un menú digital con pedidos.`;
-const SERVICIO_WEB = `Ofrecé una página web que presente al negocio, muestre sus servicios o productos y atraiga clientes nuevos, para que tengan más visibilidad en internet (que los encuentren en Google) y les lleguen más consultas. Contá en pocas palabras qué mostraría la página según su rubro (sus trabajos, sus servicios, sus productos, el local).`;
+const SERVICIO_SISTEMA = `Un sistema es una herramienta de trabajo que usa el dueño o el equipo del negocio para automatizar o agilizar procesos repetitivos que hoy hacen a mano. Enfocá la propuesta en ese proceso interno, no en una página para mostrar el negocio ni en un catálogo público. Elegí una función que tenga sentido según el rubro y la bio: gestionar turnos y disponibilidad, pedidos, agenda, stock u otra tarea operativa concreta. Para peluquerías, barberías, estética y consultorios puede centralizar turnos y automatizar reservas o recordatorios; para comercios, ayudar a organizar pedidos y stock; para gastronomía, gestionar pedidos. No inventes procesos ni funciones que no se desprendan del negocio.`;
+const SERVICIO_WEB = `Una página web es la presencia pública del negocio: ayuda a que nuevos clientes lo encuentren, conozcan qué ofrece y exploren el catálogo adecuado al rubro. Usá la frase "explorar el catálogo de...": servicios o tratamientos para peluquerías y profesionales, productos para comercios, platos para gastronomía; hablá de un portfolio solo si el negocio muestra trabajos creativos. No uses "ver los trabajos que realizan" como frase genérica. Para negocios con turnos, conservá las funciones del modelo web: reservas, cuentas de clientes, consulta de reservas, tarjeta digital de sellos y panel privado de administración. Presentá esas funciones como parte de la experiencia de la web; el beneficio principal debe ser la presencia online y el catálogo. Adaptá el ejemplo de peluquería a cada rubro y no inventes funciones que no tengan sentido.`;
 
 function brief(leads, firma, oferta = 'sistema') {
   const modelos = oferta === 'auto'
-    ? `Hay dos mensajes modelo, que escribió él. Para cada negocio elegí el que más le sirve: el del sistema si trabajan con turnos, pedidos o reservas que hoy manejan por WhatsApp; el de la página web si lo que más les falta es que los conozcan y les lleguen clientes nuevos.
+    ? `Hay dos propuestas distintas, que escribió él. Elegí una sola según el negocio y su bio. Sistema: herramienta que usa el negocio para automatizar tareas y procesos operativos que hoy hace a mano. Página web: sitio público para que los clientes conozcan el negocio, exploren su catálogo y lo encuentren online. Elegí sistema cuando haya un proceso manual claro para agilizar; elegí página web cuando la necesidad principal sea mostrar la oferta y atraer consultas. No confundas una web o un catálogo con un sistema de gestión.
 --- Modelo A: sistema ---
 ${MODELO.sistema}
 --- Modelo B: página web ---
@@ -193,8 +203,9 @@ Para cada negocio de la lista:
 2. Escribí el mensaje siguiendo el modelo, en este orden y con las mismas ideas:
    a. El saludo: usá el "saludo" que trae cada negocio.
    b. Que estuviste viendo su perfil y querés presentarles una propuesta que podría interesarles.
-   c. En qué consiste: en una oración, qué les armarías y qué ganan con eso, adaptado a su rubro. Usá casi las mismas palabras del modelo.
-   d. Cerrá preguntando si quieren que les muestres un ejemplo de cómo podría quedar.
+   c. En qué consiste: contá qué les armarías y qué ganan con eso, adaptado a su rubro. Si ofrecés un sistema, nombrá el proceso manual que automatizaría o agilizaría y cómo lo usaría el negocio. Si ofrecés página web, presentá el catálogo con "explorar el catálogo de...", elegí productos, servicios o platos según el rubro, conservá las funciones web pertinentes y adaptá el ejemplo de peluquería.
+   d. Si ofrecés una página web, cerrá ofreciendo prepararles una propuesta visual; si ofrecés un sistema, preguntales si quieren ver un ejemplo de cómo podría quedar.
+   Mantené clara la diferencia: la página web es pública y sirve para que los clientes descubran el negocio y exploren su catálogo; el sistema es una herramienta de trabajo que usa el equipo para organizar y automatizar procesos internos. Aunque una web pueda incluir reservas o cuentas de clientes, no la presentes como si su objetivo principal fuera automatizar el trabajo interno. Si ofrecés un sistema, explicá qué tarea manual concreta les agiliza.
    Podés cambiar alguna palabra para que no todos queden idénticos, pero mantené el tono, el largo y la estructura del modelo. Respetá los saltos de línea del modelo.
 - Hablales de ustedes, como el modelo. Si claramente es una persona sola, de vos ("¿cómo andás?", "tu perfil", "te muestre").
 - Español rioplatense, como escribe una persona desde el celular. Nada de frases de vendedor ni de IA ("espero que estés bien", "me encantaría", "potenciar", "presencia digital", "soluciones", "siguiente nivel"). Sin guiones largos (—), sin listas, sin comillas, sin hashtags, sin emojis.
@@ -203,8 +214,8 @@ Para cada negocio de la lista:
 
 Además, para los que tengan "dudoso_si_es_de_argentina": true, decidí con la bio y el nombre si el negocio es de Argentina. Si claramente es de otro país (por ejemplo dice Perú, Uruguay, México, España, Colombia, o escribe con "tú" y palabras de otro país), poné "argentina": "no". Si es de Argentina, "si". Si no se puede saber, "no se".
 
-Respondé SOLO con un JSON válido, sin texto antes ni después, con esta forma (los saltos de línea del mensaje van como \\n):
-[{"id": 123, "servicio": "${oferta === 'web' ? 'Página web para presentar el negocio' : 'Sistema de turnos online'}", "argentina": "si", "mensaje": "..."}]
+Respondé SOLO con un JSON válido, sin texto antes ni después, con esta forma (los saltos de línea del mensaje van como \\n). En "servicio" poné una descripción breve y específica de la propuesta para ese negocio, no un nombre genérico:
+[{"id": 123, "servicio": "Sistema para gestionar turnos" , "argentina": "si", "mensaje": "..."}]
 
 Negocios:
 ${JSON.stringify(leads.map(describe), null, 1)}`;
@@ -236,7 +247,7 @@ const queue = new Set();
 let working = false;
 let lastError = null;
 
-const saveDraft = db.prepare(`UPDATE leads SET draft = ?, draft_service = ?, draft_by = ?, draft_at = datetime('now'), draft_error = NULL WHERE id = ?`);
+const saveDraft = db.prepare(`UPDATE leads SET draft = ?, draft_service = ?, draft_by = ?, draft_offer = ?, draft_at = datetime('now'), draft_error = NULL WHERE id = ?`);
 const saveError = db.prepare('UPDATE leads SET draft_error = ? WHERE id = ?');
 const discard = db.prepare(`UPDATE leads SET status = 'descartado', notes = trim(coalesce(notes, '') || ' ' || ?), updated_at = datetime('now') WHERE id = ? AND status = 'nuevo'`);
 
@@ -249,14 +260,14 @@ export async function draftNow(ids, oferta) {
   const leads = ids.map((id) => db.prepare('SELECT * FROM leads WHERE id = ?').get(id)).filter(Boolean);
   if (!leads.length) return [];
   const firma = (getSettings().mi_nombre || '').trim();
+  const pick = OFERTAS.includes(oferta) ? oferta : (getSettings().ia_oferta || 'sistema');
   try {
-    const pick = OFERTAS.includes(oferta) ? oferta : (getSettings().ia_oferta || 'sistema');
     const { ai, text } = await ask(brief(leads, firma, pick));
     const items = parse(text);
     for (const it of items) {
       const lead = leads.length === 1 ? leads[0] : leads.find((l) => Number(l.id) === Number(it.id));
       if (!lead || !it.mensaje) continue;
-      saveDraft.run(clean(it.mensaje, firma), String(it.servicio || '').slice(0, 120) || null, ai, lead.id);
+      saveDraft.run(clean(it.mensaje, firma), String(it.servicio || '').slice(0, 120) || null, ai, pick, lead.id);
       if (it.argentina === 'no' && countryOf(lead) !== 'ar') discard.run('Fuera de Argentina, según la IA.', lead.id);
     }
     lastError = null;

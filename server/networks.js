@@ -2,7 +2,7 @@
 // background browser and the session the user started. Slow on purpose: a
 // person-like pace keeps the account out of trouble.
 import { newPage } from './browser.js';
-import { websiteKind, linksInText, phoneFromText, mentionsWhatsapp, normalizeArPhone, facebookPage } from './contact.js';
+import { websiteKind, linksInText, mentionsWebsite, phoneFromText, mentionsWhatsapp, normalizeArPhone, facebookPage } from './contact.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pause = (min, max) => sleep(min + Math.random() * (max - min));
@@ -219,4 +219,61 @@ export async function facebook({ keyword, lugar, limit = 25, shouldStop, onProgr
     if (out.length >= limit) break;
   }
   return out;
+}
+
+// ---------------------------------------------------------------- website check
+
+/**
+ * Open a saved business's own page and look for a website: the profile's links,
+ * any address written in it, or text saying it sells online. Used for the ones a
+ * search card couldn't tell (Facebook, search engines) before writing to them.
+ * Returns { website, website_kind } or null if the page couldn't be read.
+ */
+export async function verifySite(lead) {
+  if (lead.instagram) {
+    const page = await pageFor('instagram', 'https://www.instagram.com/');
+    const loaded = waitForGraphql(page, 'PolarisProfilePageContentQuery');
+    await page.goto(`https://www.instagram.com/${lead.instagram}/`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+    const u = (await loaded)?.data?.user;
+    if (!u) return null;
+    const bio = [u.category, u.biography].filter(Boolean).join(' · ');
+    const v = siteOf([u.external_url, ...(u.bio_links || []).map((b) => b.url)], bio);
+    return mentionsWebsite(bio) && v.website_kind !== 'real' ? { website: v.website || 'Lo dice en su perfil', website_kind: 'real' } : v;
+  }
+  if (lead.tiktok) {
+    const page = await pageFor('tiktok', 'https://www.tiktok.com/');
+    await page.goto(`https://www.tiktok.com/@${lead.tiktok}`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+    const d = await page.evaluate(() => {
+      const el = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');
+      try { return JSON.parse(el.textContent).__DEFAULT_SCOPE__?.['webapp.user-detail']?.userInfo || null; } catch { return null; }
+    }).catch(() => null);
+    if (!d) return null;
+    const bio = d.user?.signature || '';
+    const v = siteOf([d.user?.bioLink?.link], bio);
+    return mentionsWebsite(bio) && v.website_kind !== 'real' ? { website: v.website || 'Lo dice en su perfil', website_kind: 'real' } : v;
+  }
+  if (lead.facebook) {
+    const page = await pageFor('facebook', 'https://www.facebook.com/');
+    await page.goto(`https://www.facebook.com/${lead.facebook}`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+    await page.waitForSelector('[role="main"]', { timeout: 12000 }).catch(() => {});
+    await pause(1500, 2500);
+    const found = await page.evaluate(() => {
+      const main = document.querySelector('[role="main"]') || document.body;
+      const links = [...main.querySelectorAll('a[href]')].map((a) => {
+        try {
+          const u = new URL(a.href);
+          // Facebook wraps outside links as l.facebook.com/l.php?u=<real address>
+          const real = /^l\.facebook\.com$|^lm\.facebook\.com$/.test(u.hostname) ? new URL(u.searchParams.get('u') || '') : u;
+          if (/facebook\.com$|fbcdn\.net$/.test(real.hostname)) return null;
+          real.searchParams.delete('fbclid');
+          return real.href;
+        } catch { return null; }
+      }).filter(Boolean);
+      return { links, text: (main.innerText || '').slice(0, 4000) };
+    }).catch(() => null);
+    if (!found) return null;
+    const v = siteOf(found.links, found.text);
+    return mentionsWebsite(found.text) && v.website_kind !== 'real' ? { website: v.website || 'Lo dice en su página', website_kind: 'real' } : v;
+  }
+  return null;
 }
