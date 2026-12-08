@@ -68,6 +68,11 @@ if (!db.prepare("SELECT 1 FROM templates WHERE name = 'Primer contacto: página 
     'Holaa, ¿cómo andan?\nEstuve viendo su perfil y quiero presentarles una propuesta que podría interesarles.\nConsiste en armarles una página web que los presente, muestre sus servicios y atraiga clientes nuevos, así tienen más visibilidad en internet y les llegan más consultas. ¿Quieren que les muestre un ejemplo de cómo podría quedar?');
 }
 
+if (!db.prepare("SELECT 1 FROM templates WHERE name = 'Primer contacto: sistema para gimnasios'").get()) {
+  db.prepare("INSERT INTO templates (name, channel, body, is_default) VALUES (?, 'todos', ?, 0)").run('Primer contacto: sistema para gimnasios',
+    'Holaa, ¿cómo andan?\nEstuve viendo su perfil y quiero presentarles una propuesta que podría interesarles.\nConsiste en armarles un sistema propio de {nombre}, con su nombre y sus colores, para gestionar los pases mensuales o semanales de cada cliente (vencimientos, pagos y quién dejó de venir), cargarle a cada uno su rutina de entrenamiento de la semana, y una app que sus clientes se descargan para ver su pase y su rutina desde el celular. ¿Quieren que les muestre un ejemplo de cómo podría quedar?');
+}
+
 export function getSettings() {
   const rows = db.prepare("SELECT key, value FROM settings WHERE key NOT IN ('llave', 'vapid_private')").all();
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));

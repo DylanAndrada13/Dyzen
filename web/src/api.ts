@@ -38,7 +38,7 @@ export type Lead = {
   updated_at?: string | null;
 };
 
-export const AI_NAME: Record<string, string> = { local: 'la IA de tu compu', chatgpt: 'ChatGPT', claude: 'Claude' };
+export const AI_NAME: Record<string, string> = { local: 'la IA de tu compu', chatgpt: 'ChatGPT', claude: 'Claude', plantilla: 'Dyzen (mensaje para gimnasios)' };
 
 export type Status = 'nuevo' | 'contactado' | 'respondio' | 'interesado' | 'trabajando' | 'cerrado' | 'descartado';
 

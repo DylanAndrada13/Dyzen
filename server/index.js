@@ -15,6 +15,7 @@ import { codigo } from './codigo.js';
 import { sistema } from './sistema.js';
 import { avisos } from './avisos.js';
 import { borradores, queueDrafts } from './borradores.js';
+import { startGymJob, gymJob, stopGymJob, dropOnePersonGyms, offerToSavedGyms } from './gimnasios.js';
 
 const app = express();
 // The app hosted on Vercel sends big uploads (photos, videos) straight here,
@@ -179,6 +180,14 @@ app.post('/api/cuentas/conectar', wrap(async (req, res) => { await openLoginWind
 app.post('/api/cuentas/zen', wrap(async (req, res) => { await importFromZen(); res.json(await sessions()); }));
 app.post('/api/cuentas/listo', wrap(async (req, res) => { await closeLoginWindow(); res.json(await sessions()); }));
 app.get('/api/jobs/current', (req, res) => res.json({ job: getJob() }));
+// Gyms that already use someone else's app or system: offer them their own.
+app.post('/api/gimnasios', (req, res) => {
+  if (getJob()?.status === 'running') return res.status(409).json({ error: 'Esperá a que termine la otra búsqueda.' });
+  res.json({ job: startGymJob(req.body || {}) });
+});
+app.get('/api/gimnasios', (req, res) => res.json({ job: gymJob() }));
+app.post('/api/gimnasios/stop', (req, res) => res.json({ job: stopGymJob() }));
+app.post('/api/gimnasios/limpiar', (req, res) => res.json({ descartados: dropOnePersonGyms(), conOferta: offerToSavedGyms() }));
 app.post('/api/jobs/stop', (req, res) => res.json({ job: stopJob() }));
 
 app.get('/api/search/links', (req, res) => {

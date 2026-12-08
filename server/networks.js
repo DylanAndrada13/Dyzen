@@ -109,6 +109,7 @@ export async function instagram({ keyword, lugar, limit = 25, shouldStop, onProg
         mentions_whatsapp: mentionsWhatsapp(bio) || links.some((l) => /wa\.me|whatsapp\.com/i.test(l || '')),
         posts: u.media_count ?? null,
         last_post_at: lastPost(times),
+        links: links.filter(Boolean),
         ...siteOf(links, bio),
         ...phoneFields(bio, ...links.map((l) => (l || '').match(/wa\.me\/(\+?\d{8,})/)?.[1])),
       });
