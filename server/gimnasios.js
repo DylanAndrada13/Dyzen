@@ -22,6 +22,8 @@ const PERSON_TEXT = /\bsoy\b|\bme dedico\b|\bte ayudo\b|\bte acompano\b|\bmi met
 export function isGym(lead) {
   const text = plain(`${lead.name} ${lead.snippet}`);
   const category = plain(lead.snippet).includes('·') ? plain(lead.snippet).split('·')[0] : '';
+  // Apps, software and agencies that sell to gyms, or coaches selling programs.
+  if (/para (tu|los) gimnasio|gimnasios ya lo usan|descarga(la)? gratis|iphone y android|play store|app store|\bapp\b|software|marketing|alumnos\/mes|ayudando a|click aqui|te cuento/.test(text)) return false;
   if (/gimnasio|centro de fitness|centro deportivo|club deportivo|instalacion deportiva/.test(category)) return true;
   if (/\bapp\b|software|aplicacion|suplement|indumentaria|tienda|equipamiento|maquinas para|venta de/.test(plain(lead.name))) return false;
   return /gimnasio|\bgym\b|crossfit|\bbox\b|musculacion|centro de entrenamiento|fitness/.test(text);
